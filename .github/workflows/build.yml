@@ -15,6 +15,8 @@ jobs:
     name: Build client and server JARs
     runs-on: ubuntu-22.04
     timeout-minutes: 45
+    outputs:
+      dependency_artifact_status: ${{ steps.upload_dependencies.outcome }}
 
     steps:
       - name: Check out repository
@@ -24,6 +26,16 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/update_dependencies.py
+
+      # Persist refreshed inputs even if the subsequent source compilation fails.
+      - name: Upload refreshed dependency JARs
+        id: upload_dependencies
+        uses: actions/upload-artifact@v7
+        with:
+          name: appliedenergistics2-dependencies-${{ github.run_number }}-${{ github.run_attempt }}
+          path: lib/*.jar
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Set up Java 8
         uses: actions/setup-java@v6
@@ -134,14 +146,6 @@ jobs:
           print(f"Server artifact: {server_jars[0]} (EventHelper hooks and required-mod declaration present)")
           PY
 
-      - name: Upload refreshed dependency JARs
-        uses: actions/upload-artifact@v7
-        with:
-          name: appliedenergistics2-dependencies-${{ github.run_number }}-${{ github.run_attempt }}
-          path: lib/*.jar
-          if-no-files-found: error
-          retention-days: 7
-
       - name: Upload release JARs
         uses: actions/upload-artifact@v7
         with:
@@ -152,7 +156,13 @@ jobs:
 
   persist-dependencies:
     name: Persist refreshed dependency JARs
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref_type == 'branch'
+    if: >-
+      ${{
+        always() &&
+        (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+        github.ref_type == 'branch' &&
+        needs.build.outputs.dependency_artifact_status == 'success'
+      }}
     needs: build
     runs-on: ubuntu-22.04
     permissions:
