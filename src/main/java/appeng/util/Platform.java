@@ -432,11 +432,8 @@ public class Platform
 		{
 			if (tile == null && type.getType() != GuiHostType.WORLD)
 			{
-				final int nextGui = p.openContainer instanceof appeng.container.AEBaseContainer
-						? ((appeng.container.AEBaseContainer) p.openContainer).getSwitchAbleGuiNext()
-						: Integer.MIN_VALUE;
 				p.openGui(AppEng.instance(), type.ordinal() << 5 | (1 << 4), p.getEntityWorld(),
-						itemGuiSlotOffset + slotIndex, nextGui, 0);
+						itemGuiSlotOffset + slotIndex, Integer.MIN_VALUE, 0);
 			}
 			else if (tile == null || type.getType() == GuiHostType.ITEM)
 				p.openGui(AppEng.instance(), type.ordinal() << 5 | (1 << 3), p.getEntityWorld(), x, y, z);
