@@ -9,9 +9,14 @@ buildscript {
 			name = "sonatype"
 			url = "https://oss.sonatype.org/content/repositories/snapshots/"
 		}
+		// The upstream ForgeGradle 1.2 uses retired Mojang download URLs; this fork updates them.
+		maven {
+			name = "jitpack"
+			url = "https://jitpack.io"
+		}
 	}
 	dependencies {
-		classpath 'net.minecraftforge.gradle:ForgeGradle:1.2-SNAPSHOT'
+		classpath 'com.github.GTNewHorizons:ForgeGradle:1.2.13'
 	}
 }
 
