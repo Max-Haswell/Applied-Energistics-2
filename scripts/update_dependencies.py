@@ -27,24 +27,14 @@ DEPENDENCIES = (
         "owner": "GTNewHorizons",
         "repository": "Applied-Energistics-2-Unofficial",
         "tag_prefix": "rv3-beta-",
-        # The local source overlays still depend on APIs removed after rv3-beta-103.
-        "max_tag_number": 103,
+        # Keep the legacy source overlays on a release proven to compile with this branch.
+        "max_tag_number": 140,
         "artifact_asset": re.compile(r"^appliedenergistics2-(?:1\.7\.10-)?rv3-beta-\d+-GTNH-dev\.jar$"),
         "source_asset": re.compile(r"^appliedenergistics2-(?:1\.7\.10-)?rv3-beta-\d+-GTNH-sources\.jar$"),
         "additional_required_assets": {
             "runtime": re.compile(r"^appliedenergistics2-(?:1\.7\.10-)?rv3-beta-\d+-GTNH\.jar$")
         },
         "cleanup_patterns": ("appliedenergistics2-rv3-beta-*.jar", "appliedenergistics2-*-rv3-beta-*.jar"),
-    },
-    {
-        "name": "CodeChickenLib (required by compatible GTNH AE2)",
-        "owner": "GTNH-Museum",
-        "repository": "CodeChickenLib",
-        "tag_prefix": "1.1.5.3",
-        "fixed_release_tag": "1.1.5.3",
-        "artifact_asset": re.compile(r"^CodeChickenLib-1\.7\.10-1\.1\.5\.3-dev\.jar$"),
-        "source_asset": re.compile(r"^CodeChickenLib-1\.7\.10-1\.1\.5\.3-sources\.jar$"),
-        "cleanup_patterns": ("CodeChickenLib-*-dev.jar", "CodeChickenLib-*-sources.jar"),
     },
     {
         "name": "GT5-Unofficial API (required by compatible GTNH AE2)",

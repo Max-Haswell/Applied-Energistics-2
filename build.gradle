@@ -70,7 +70,6 @@ dependencies {
 
 	// GTNH updates these compatible 1.7.10 APIs before every build.
 	compile fileTree(dir: 'lib', include: 'CodeChickenCore-*-dev.jar')
-	compile fileTree(dir: 'lib', include: 'CodeChickenLib-*-dev.jar')
 	compile fileTree(dir: 'lib', include: 'NotEnoughItems-*-dev.jar')
 	compile fileTree(dir: 'lib', include: 'gregtech-1.7.10-*-dev.jar')
 	compile fileTree(dir: 'lib', include: 'ForgeMultipart-*-dev.jar')
