@@ -190,6 +190,12 @@ public abstract class AEBasePart implements IPart, IGridProxyable, IActionHost, 
 	}
 
 	@Override
+	public void setCustomName(final String name)
+	{
+		this.getItemStack().setStackDisplayName(name);
+	}
+
+	@Override
 	@SideOnly(Side.CLIENT)
 	public void renderStatic(final int x, final int y, final int z, final IPartRenderHelper rh, final RenderBlocks renderer)
 	{
