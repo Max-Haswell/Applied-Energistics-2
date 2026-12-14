@@ -105,7 +105,7 @@ jobs:
           retention-days: 90
 
   publish-release:
-    name: Publish client and server GitHub Releases
+    name: Publish combined Client/Server GitHub Release
     if: github.event_name == 'push' && github.ref_type == 'branch'
     needs: build
     runs-on: ubuntu-22.04
@@ -120,7 +120,7 @@ jobs:
           name: appliedenergistics2-release-${{ github.run_number }}-${{ github.run_attempt }}
           path: release-assets
 
-      - name: Create or update client and server releases
+      - name: Create or update combined Client/Server release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -158,40 +158,26 @@ jobs:
             exit 1
           fi
 
-          client_tag="${client_version}-client-build-${GITHUB_RUN_NUMBER}"
-          server_tag="${server_version}-server-build-${GITHUB_RUN_NUMBER}"
-          client_title="Applied Energistics 2 - ${client_version} (Client) - build ${GITHUB_RUN_NUMBER}"
-          server_title="Applied Energistics 2 - ${server_version} (Server) - build ${GITHUB_RUN_NUMBER}"
+          release_tag="${client_version}-build-${GITHUB_RUN_NUMBER}"
+          release_title="Applied Energistics 2 - ${client_version}"
           commit_short="${GITHUB_SHA:0:7}"
           commit_url="https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}"
-          client_release_url="https://github.com/${GITHUB_REPOSITORY}/releases/tag/${client_tag}"
-          server_release_url="https://github.com/${GITHUB_REPOSITORY}/releases/tag/${server_tag}"
 
-          client_notes=$(printf '## Внесённые изменения\n\n| # | Описание изменения | Коммит |\n|---|---|---|\n| 1 | Разделены клиентская и серверная сборки AE2; клиентский JAR не содержит ссылок на API EventHelper. | [`%s`](%s) |\n\n## Установка\n\n1. Установите Minecraft 1.7.10 и совместимый Forge (сборка использует Forge 10.13.4.1614).\n2. На клиент поместите `%s` в папку `mods`.\n3. На сервер установите [серверную сборку](%s) вместо клиентского JAR.\n4. Установите [GTNH CodeChickenCore 1.5.2](https://github.com/GTNewHorizons/CodeChickenCore/releases/tag/1.5.2) на клиент и сервер. Он включает CodeChickenLib; отдельный JAR CodeChickenLib не нужен.\n5. [EventHelper 1.7.10-1.13.8](https://github.com/Max-Haswell/EventHelper/releases/tag/1.7.10-1.13.8) требуется только серверной сборке; клиентская сборка его не требует.\n6. Удалите предыдущие версии AE2 на клиенте и сервере, если они есть.' "$commit_short" "$commit_url" "$client_name" "$server_release_url")
-          server_notes=$(printf '## Внесённые изменения\n\n| # | Описание изменения | Коммит |\n|---|---|---|\n| 1 | Добавлена отдельная серверная интеграция AE2 с EventHelper и обязательной проверкой зависимости. | [`%s`](%s) |\n\n## Установка\n\n1. Установите Minecraft 1.7.10 и совместимый Forge (сборка использует Forge 10.13.4.1614).\n2. На клиент установите [клиентскую сборку](%s). Она не требует EventHelper.\n3. На сервер поместите `%s` в папку `mods` вместо клиентского JAR.\n4. Установите [GTNH CodeChickenCore 1.5.2](https://github.com/GTNewHorizons/CodeChickenCore/releases/tag/1.5.2) на клиент и сервер. Он включает CodeChickenLib; отдельный JAR CodeChickenLib не нужен.\n5. Установите [EventHelper 1.7.10-1.13.8](https://github.com/Max-Haswell/EventHelper/releases/tag/1.7.10-1.13.8) на сервер. Клиентская сборка EventHelper не требует.\n6. Удалите предыдущие версии AE2 на клиенте и сервере, если они есть.' "$commit_short" "$commit_url" "$client_release_url" "$server_name")
+          release_notes=$(printf '## Внесённые изменения\n\n| # | Описание изменения | Коммит |\n|---|---|---|\n| 1 | AE2 разделён на клиентскую и серверную сборки: клиентский JAR не использует API EventHelper, серверный JAR включает интеграцию и требует EventHelper. | [`%s`](%s) |\n\n## Установка\n\n1. Установите Minecraft 1.7.10 и совместимый Forge (сборка использует Forge 10.13.4.1614).\n2. На клиент поместите `%s` в папку `mods`.\n3. На сервер поместите `%s` в папку `mods` вместо клиентского JAR.\n4. Установите [EventHelper 1.7.10-1.13.8](https://github.com/Max-Haswell/EventHelper/releases/tag/1.7.10-1.13.8) на сервер; клиентская сборка EventHelper не требует. GTNH CodeChickenCore 1.5.2 нужен на клиенте и сервере; он включает CodeChickenLib, отдельный JAR не нужен.\n5. Удалите предыдущие версии AE2 на клиенте и сервере, если они есть.' "$commit_short" "$commit_url" "$client_name" "$server_name")
 
-          publish_release() {
-            local tag="$1"
-            local jar="$2"
-            local title="$3"
-            local notes="$4"
-            local mark_latest="$5"
-
-            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-              gh release upload "$tag" "$jar" --clobber --repo "$GITHUB_REPOSITORY"
-              edit_args=(--repo "$GITHUB_REPOSITORY" --prerelease=false --title "$title" --notes "$notes")
-              if [[ "$mark_latest" == "true" ]]; then
-                edit_args+=(--latest)
-              fi
-              gh release edit "$tag" "${edit_args[@]}"
-            else
-              create_args=(--repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$title" --notes "$notes")
-              if [[ "$mark_latest" == "true" ]]; then
-                create_args+=(--latest)
-              fi
-              gh release create "$tag" "$jar" "${create_args[@]}"
-            fi
-          }
-
-          publish_release "$client_tag" "$client_jar" "$client_title" "$client_notes" false
-          publish_release "$server_tag" "$server_jar" "$server_title" "$server_notes" true
+          if gh release view "$release_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$release_tag" "$client_jar" "$server_jar" --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$release_tag" \
+              --repo "$GITHUB_REPOSITORY" \
+              --prerelease=false \
+              --latest \
+              --title "$release_title" \
+              --notes "$release_notes"
+          else
+            gh release create "$release_tag" "$client_jar" "$server_jar" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --latest \
+              --title "$release_title" \
+              --notes "$release_notes"
+          fi
