@@ -22,6 +22,7 @@ import appeng.api.AEApi;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridHost;
 import appeng.api.networking.IGridNode;
+import appeng.api.networking.crafting.ICraftingJob;
 import appeng.api.networking.storage.IStorageGrid;
 import appeng.api.parts.CableRenderMode;
 import appeng.api.util.AEColor;
@@ -29,7 +30,6 @@ import appeng.core.AEConfig;
 import appeng.core.AELog;
 import appeng.core.CommonHelper;
 import appeng.core.sync.packets.PacketPaintedEntity;
-import appeng.crafting.CraftingJob;
 import appeng.entity.EntityFloatingItem;
 import appeng.me.Grid;
 import appeng.me.NetworkList;
@@ -51,6 +51,8 @@ import cpw.mods.fml.common.gameevent.TickEvent;
 import cpw.mods.fml.common.gameevent.TickEvent.Phase;
 import cpw.mods.fml.common.gameevent.TickEvent.Type;
 import cpw.mods.fml.common.gameevent.TickEvent.WorldTickEvent;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import net.minecraft.client.renderer.GLAllocation;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
 import net.minecraft.world.chunk.Chunk;
@@ -59,6 +61,8 @@ import net.minecraftforge.event.world.ChunkEvent;
 import net.minecraftforge.event.world.WorldEvent;
 
 import java.util.*;
+import java.util.concurrent.BlockingDeque;
+import java.util.concurrent.LinkedBlockingDeque;
 import java.util.concurrent.TimeUnit;
 
 public class TickHandler
@@ -66,19 +70,25 @@ public class TickHandler
 
 	public static final TickHandler INSTANCE = new TickHandler();
 	private final Queue<IWorldCallable<?>> serverQueue = new LinkedList<>();
-	private final Multimap<World, CraftingJob> craftingJobs = LinkedListMultimap.create();
+	private final Multimap<World, ICraftingJob<?>> craftingJobs = LinkedListMultimap.create();
 	private final WeakHashMap<World, Queue<IWorldCallable<?>>> callQueue = new WeakHashMap<>();
 	private final HandlerRep server = new HandlerRep();
 	private final HandlerRep client = new HandlerRep();
-	private final HashMap<Integer, PlayerColor> cliPlayerColors = new HashMap<>();
-	private final HashMap<Integer, PlayerColor> srvPlayerColors = new HashMap<>();
+	private final Int2ObjectOpenHashMap<PlayerColor> cliPlayerColors = new Int2ObjectOpenHashMap<>();
+	private final Int2ObjectOpenHashMap<PlayerColor> srvPlayerColors = new Int2ObjectOpenHashMap<>();
+	private final BlockingDeque<Integer> callListToDelete = new LinkedBlockingDeque<>();
 	private CableRenderMode crm = CableRenderMode.Standard;
 
-	public HashMap<Integer, PlayerColor> getPlayerColors()
+	public Int2ObjectOpenHashMap<PlayerColor> getPlayerColors()
 	{
 		if (Platform.isServer())
 			return this.srvPlayerColors;
 		return this.cliPlayerColors;
+	}
+
+	public void scheduleCallListDelete(final Integer id)
+	{
+		this.callListToDelete.add(id);
 	}
 
 	public void addCallable(final World w, final IWorldCallable<?> c)
@@ -334,6 +344,7 @@ public class TickHandler
 		if (ev.type == Type.CLIENT && ev.phase == Phase.START)
 		{
 			this.tickColors(this.cliPlayerColors);
+			this.deleteCallLists();
 			EntityFloatingItem.ageStatic = (EntityFloatingItem.ageStatic + 1) % 60000;
 			final CableRenderMode currentMode = AEApi.instance().partHelper().getCableRenderMode();
 			if (currentMode != this.crm)
@@ -348,7 +359,7 @@ public class TickHandler
 			final WorldTickEvent wte = (WorldTickEvent) ev;
 			synchronized (this.craftingJobs)
 			{
-				final Collection<CraftingJob> jobSet = this.craftingJobs.get(wte.world);
+				final Collection<ICraftingJob<?>> jobSet = this.craftingJobs.get(wte.world);
 				if (!jobSet.isEmpty())
 				{
 					final int simTime = Math.max(1, AEConfig.instance.craftingCalculationTimePerTick / jobSet.size());
@@ -402,7 +413,7 @@ public class TickHandler
 		}
 	}
 
-	private void tickColors(final HashMap<Integer, PlayerColor> playerSet)
+	private void tickColors(final Int2ObjectOpenHashMap<PlayerColor> playerSet)
 	{
 		final Iterator<PlayerColor> i = playerSet.values().iterator();
 		while (i.hasNext())
@@ -442,7 +453,13 @@ public class TickHandler
 		// AELog.info( "processQueue Time: " + time + "ms" );
 	}
 
-	public void registerCraftingSimulation(final World world, final CraftingJob craftingJob)
+	private void deleteCallLists()
+	{
+		while (!this.callListToDelete.isEmpty())
+			GLAllocation.deleteDisplayLists(this.callListToDelete.remove());
+	}
+
+	public void registerCraftingSimulation(final World world, final ICraftingJob<?> craftingJob)
 	{
 		synchronized (this.craftingJobs)
 		{
