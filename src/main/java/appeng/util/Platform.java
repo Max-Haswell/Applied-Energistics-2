@@ -32,6 +32,9 @@ import appeng.api.networking.energy.IEnergyGrid;
 import appeng.api.networking.energy.IEnergySource;
 import appeng.api.networking.security.*;
 import appeng.api.networking.storage.IStorageGrid;
+import appeng.api.parts.IPart;
+import appeng.api.parts.IPartHost;
+import appeng.api.parts.SelectedPart;
 import appeng.api.storage.IMEInventory;
 import appeng.api.storage.IMEMonitor;
 import appeng.api.storage.IMEMonitorHandlerReceiver;
@@ -49,9 +52,11 @@ import appeng.hooks.TickHandler;
 import appeng.integration.EventHelperHooks;
 import appeng.integration.IntegrationRegistry;
 import appeng.integration.IntegrationType;
+import appeng.integration.abstraction.IFMP;
 import appeng.me.GridAccessException;
 import appeng.me.GridNode;
 import appeng.me.helpers.AENetworkProxy;
+import appeng.parts.CableBusContainer;
 import appeng.util.IterationCounter;
 import appeng.util.item.AEFluidStack;
 import appeng.util.item.AEItemStack;
@@ -60,6 +65,8 @@ import appeng.util.item.OreHelper;
 import appeng.util.item.OreReference;
 import appeng.util.prioitylist.IPartitionList;
 import buildcraft.api.tools.IToolWrench;
+import com.gtnewhorizon.gtnhlib.item.ItemStackNBT;
+import com.gtnewhorizon.gtnhlib.util.numberformatting.NumberFormatUtil;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.ModContainer;
@@ -134,6 +141,31 @@ public class Platform
 	private static Method getOrCreateChunkWatcher;
 	private static Method sendToAllPlayersWatchingChunk;
 
+	private static final String[] BYTE_UNIT = { "B", "KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB", "BB" };
+	private static final char[] NUM_UNIT = "kMGTPE".toCharArray();
+	private static final double[] BYTE_LIMIT = new double[10];
+	private static final int DIVISION_BASE = 1000;
+	private static final DecimalFormat NUMBER_FORMAT = new DecimalFormat("#.##");
+
+	public static final boolean isAE2FCLoaded = Loader.isModLoaded("ae2fc");
+	public static final boolean isEIOLoaded = Loader.isModLoaded("EnderIO");
+	public static final boolean isBaublesLoaded = Loader.isModLoaded("Baubles|Expanded");
+	public static final boolean isBackhandLoaded = Loader.isModLoaded("backhand");
+	public static final boolean isBogoLoaded = Loader.isModLoaded("bogosorter");
+	public static final boolean isPosteaLoaded = Loader.isModLoaded("postea");
+	public static final boolean isGTLoaded = IntegrationRegistry.INSTANCE.isEnabled(IntegrationType.GT);
+	public static final boolean isThaumicEnergisticsLoaded = Loader.isModLoaded("thaumicenergistics");
+	public static final boolean isEndlessIdsLoaded = Loader.isModLoaded("endlessids");
+
+	public static final int itemGuiSlotOffset = 30_000_001;
+	public static final int baublesSlotsOffset = 100_012;
+
+	static
+	{
+		for (int i = 0; i < BYTE_LIMIT.length; i++)
+			BYTE_LIMIT[i] = Math.pow(2, i * 10);
+	}
+
 	public static Random getRandom()
 	{
 		return RANDOM_GENERATOR;
@@ -142,6 +174,17 @@ public class Platform
 	public static float getRandomFloat()
 	{
 		return RANDOM_GENERATOR.nextFloat();
+	}
+
+	/**
+	 * Seeds a random number generator deterministically from a world seed and grid coordinates.
+	 */
+	public static void seedFromGrid(final Random rng, final long worldSeed, final long x, final long z)
+	{
+		rng.setSeed(worldSeed);
+		final long xSeed = rng.nextLong() >> 3;
+		final long zSeed = rng.nextLong() >> 3;
+		rng.setSeed((xSeed * x + zSeed * z) ^ worldSeed);
 	}
 
 	/**
@@ -336,6 +379,69 @@ public class Platform
 				p.openGui(AppEng.instance(), type.ordinal() << 4 | 1 << 3, p.getEntityWorld(), x, y, z);
 			else
 				p.openGui(AppEng.instance(), type.ordinal() << 4 | side.ordinal(), tile.getWorldObj(), x, y, z);
+		}
+	}
+
+	/** Opens an item GUI for a specific player inventory slot. */
+	public static void openGUI(
+			@Nonnull final EntityPlayer p,
+			@Nullable final TileEntity tile, @Nullable final ForgeDirection side, @Nonnull final GuiBridge type,
+			int slotIndex)
+	{
+		if (isClient())
+			return;
+
+		int x = (int) p.posX;
+		int y = (int) p.posY;
+		int z = (int) p.posZ;
+		if (tile != null)
+		{
+			x = tile.xCoord;
+			y = tile.yCoord;
+			z = tile.zCoord;
+		}
+
+		slotIndex = slotIndex == Integer.MIN_VALUE ? p.inventory.currentItem : slotIndex;
+
+		boolean disableEvents = false;
+		if (p.openContainer != null && p.openContainer != p.inventoryContainer)
+		{
+			if (type != GuiBridge.GUI_PRIORITY && type != GuiBridge.GUI_CRAFTING_CONFIRM)
+				p.closeScreen();
+			else
+				disableEvents = true;
+		}
+
+		final boolean prevHasPermissionsBypass = hasPermissionsBypass;
+		if (disableEvents)
+			hasPermissionsBypass = true;
+
+		final boolean canOpenGui;
+		try
+		{
+			canOpenGui = type.getType().isItem() && tile == null
+					|| type.hasPermissions(tile, x, y, z, side, p, slotIndex);
+		}
+		finally
+		{
+			if (disableEvents)
+				hasPermissionsBypass = prevHasPermissionsBypass;
+		}
+
+		if (canOpenGui)
+		{
+			if (tile == null && type.getType() != GuiHostType.WORLD)
+			{
+				final int nextGui = p.openContainer instanceof appeng.container.AEBaseContainer
+						? ((appeng.container.AEBaseContainer) p.openContainer).getSwitchAbleGuiNext()
+						: Integer.MIN_VALUE;
+				p.openGui(AppEng.instance(), type.ordinal() << 5 | (1 << 4), p.getEntityWorld(),
+						itemGuiSlotOffset + slotIndex, nextGui, 0);
+			}
+			else if (tile == null || type.getType() == GuiHostType.ITEM)
+				p.openGui(AppEng.instance(), type.ordinal() << 5 | (1 << 3), p.getEntityWorld(), x, y, z);
+			else
+				p.openGui(AppEng.instance(), type.ordinal() << 5 | side.ordinal(), tile.getWorldObj(), x, y, z);
 		}
 	}
 
@@ -1391,6 +1497,11 @@ public class Platform
 		return StatCollector.translateToLocal(string);
 	}
 
+	public static boolean isItemStackIdentical(@Nullable final ItemStack is, @Nullable final ItemStack filter)
+	{
+		return is != null && filter != null && isSameItemPrecise(is, filter) && is.stackSize == filter.stackSize;
+	}
+
 	public static boolean isSameItemPrecise(@Nullable final ItemStack is, @Nullable final ItemStack filter)
 	{
 		return isSameItem(is, filter) && sameStackStags(is, filter);
@@ -1642,6 +1753,43 @@ public class Platform
 		}
 
 		return input;
+	}
+
+	/** Inserts a stack using power, allowing callers to simulate the operation. */
+	public static <StackType extends IAEStack> StackType poweredInsert(
+			final IEnergySource energy, final IMEInventory<StackType> cell, final StackType input,
+			final BaseActionSource src, final Actionable mode)
+	{
+		final int typeMultiplier = input.getAmountPerUnit();
+		final double availablePower = energy.extractAEPower(
+				ceilDiv(input.getStackSize(), typeMultiplier), Actionable.SIMULATE, PowerMultiplier.CONFIG);
+		final long itemToAdd = Math.min((long) (availablePower * typeMultiplier + 0.9), input.getStackSize());
+		if (itemToAdd <= 0)
+			return input;
+
+		final StackType toInsert = (StackType) input.copy();
+		toInsert.setStackSize(itemToAdd);
+		final StackType leftover = cell.injectItems(toInsert, mode, src);
+		long inserted = itemToAdd;
+		if (leftover != null)
+			inserted -= leftover.getStackSize();
+
+		if (inserted <= 0)
+			return input;
+
+		if (mode == Actionable.MODULATE)
+		{
+			energy.extractAEPower(ceilDiv(inserted, typeMultiplier), Actionable.MODULATE, PowerMultiplier.CONFIG);
+			if (src.isPlayer())
+				Stats.ItemsInserted.addToPlayer(((PlayerSource) src).player, (int) inserted);
+		}
+
+		if (inserted >= input.getStackSize())
+			return null;
+
+		final StackType ret = leftover != null ? leftover : (StackType) input.copy();
+		ret.setStackSize(input.getStackSize() - inserted);
+		return ret;
 	}
 
 	@SuppressWarnings({ "rawtypes", "unchecked" })
@@ -1945,6 +2093,72 @@ public class Platform
 		return null;
 	}
 
+	/** Extracts a recipe ingredient multiple times, spending the corresponding amount of energy. */
+	public static ItemStack extractItemsByRecipe(
+			final IEnergySource energySrc, final BaseActionSource mySrc, final IMEMonitor<IAEItemStack> src,
+			final World world, final IRecipe recipe, final ItemStack output, final InventoryCrafting crafting,
+			final ItemStack providedTemplate, final int slot, final IItemList<IAEItemStack> items,
+			final Actionable mode, final IPartitionList<IAEItemStack> filter, final int multiple)
+	{
+		if (multiple <= 0 || energySrc.extractAEPower(multiple, Actionable.SIMULATE, PowerMultiplier.CONFIG) <= 0.9)
+			return null;
+		if (providedTemplate == null)
+			return null;
+
+		final AEItemStack request = AEItemStack.create(providedTemplate);
+		request.setStackSize(multiple);
+		if (filter == null || filter.isListed(request))
+		{
+			final IAEItemStack extracted = src.extractItems(request, mode, mySrc);
+			if (extracted != null)
+			{
+				final ItemStack result = extracted.getItemStack();
+				if (result != null)
+				{
+					energySrc.extractAEPower(multiple, mode, PowerMultiplier.CONFIG);
+					return result;
+				}
+			}
+		}
+
+		final boolean wildcard = providedTemplate.getItemDamage() == OreDictionary.WILDCARD_VALUE;
+		final boolean checkFuzzy = request.isOre() || wildcard || providedTemplate.hasTagCompound()
+				|| providedTemplate.isItemStackDamageable();
+		if (items != null && checkFuzzy)
+		{
+			for (final IAEItemStack candidate : items)
+			{
+				final ItemStack stack = candidate.getItemStack();
+				final boolean wildcardMatch = wildcard && stack != null
+						&& providedTemplate.getItem() == stack.getItem();
+				if ((wildcardMatch || isSameItemType(providedTemplate, stack) || request.sameOre(candidate))
+						&& !isSameItem(stack, output))
+				{
+					final ItemStack copy = cloneItemStack(stack);
+					copy.stackSize = 1;
+					crafting.setInventorySlotContents(slot, copy);
+					if (recipe.matches(crafting, world)
+							&& isSameItem(recipe.getCraftingResult(crafting), output))
+					{
+						final IAEItemStack requested = candidate.copy();
+						requested.setStackSize(multiple);
+						if (filter == null || filter.isListed(requested))
+						{
+							final IAEItemStack actual = src.extractItems(requested, mode, mySrc);
+							if (actual != null)
+							{
+								energySrc.extractAEPower(multiple, mode, PowerMultiplier.CONFIG);
+								return actual.getItemStack();
+							}
+						}
+					}
+					crafting.setInventorySlotContents(slot, providedTemplate);
+				}
+			}
+		}
+		return null;
+	}
+
 	public static boolean isSameItemType(final ItemStack that, final ItemStack other)
 	{
 		if (that != null && other != null && that.getItem() == other.getItem())
@@ -2110,5 +2324,170 @@ public class Platform
 		isPurified |= materials.purifiedNetherQuartzCrystal().isSameAs(what);
 
 		return isPurified;
+	}
+
+	public static ItemStack loadItemStackFromNBT(final NBTTagCompound tagCompound)
+	{
+		final ItemStack stack = ItemStack.loadItemStackFromNBT(tagCompound);
+		if (stack != null)
+			stack.stackSize = tagCompound.getInteger("Count");
+		return stack;
+	}
+
+	public static NBTTagCompound writeItemStackToNBT(final ItemStack stack, final NBTTagCompound tagCompound)
+	{
+		stack.writeToNBT(tagCompound);
+		tagCompound.setInteger("Count", stack.stackSize);
+		return tagCompound;
+	}
+
+	/** Returns the result of a positive integer division rounded up. */
+	public static long ceilDiv(final long a, final long b)
+	{
+		return Math.addExact(Math.addExact(a, b), -1) / b;
+	}
+
+	public static String formatByteDouble(final double value)
+	{
+		for (int i = 1; i < BYTE_LIMIT.length; i++)
+		{
+			if (value < BYTE_LIMIT[i])
+				return NUMBER_FORMAT.format(value / BYTE_LIMIT[i - 1]) + " " + BYTE_UNIT[i - 1];
+		}
+		return (value / BYTE_LIMIT[0]) + " " + BYTE_UNIT[0];
+	}
+
+	public static String formatNumberDouble(final double value)
+	{
+		return formatNumberDoubleRestrictedByWidth(value, 3);
+	}
+
+	public static String formatNumberDoubleRestrictedByWidth(final double value, final int width)
+	{
+		final String numberString = NUMBER_FORMAT.format(value);
+		if (numberString.length() <= width)
+			return numberString;
+
+		double base = value;
+		double last = base * DIVISION_BASE;
+		int exponent = -1;
+		String postfix = "";
+		while (base >= DIVISION_BASE)
+		{
+			last = base;
+			base /= DIVISION_BASE;
+			postfix = String.valueOf(NUM_UNIT[++exponent]);
+		}
+
+		final String withPrecision = NUMBER_FORMAT.format(last / DIVISION_BASE);
+		final String withoutPrecision = Long.toString((long) base);
+		final String result = withPrecision.length() <= width ? withPrecision : withoutPrecision;
+		assert result.length() <= width;
+		return result + postfix;
+	}
+
+	public static String fmt(final double value)
+	{
+		return NumberFormatUtil.formatNumber(value);
+	}
+
+	public static int longToInt(final long number)
+	{
+		return (int) Math.min(Integer.MAX_VALUE, number);
+	}
+
+	public static ItemStack copyStackWithSize(final ItemStack itemStack, final int size)
+	{
+		if (size == 0 || itemStack == null)
+			return null;
+		final ItemStack copy = itemStack.copy();
+		copy.stackSize = size;
+		return copy;
+	}
+
+	@Nonnull
+	public static ItemStack copyStackWithSizeOne(@Nonnull final ItemStack itemStack)
+	{
+		final ItemStack copy = itemStack.copy();
+		copy.stackSize = 1;
+		return copy;
+	}
+
+	public static void addToPlayerInvOrDrop(final EntityPlayer player, @Nullable final ItemStack stack)
+	{
+		if (stack == null)
+			return;
+		final InventoryAdaptor adaptor = InventoryAdaptor.getAdaptor(player, ForgeDirection.UNKNOWN);
+		final ItemStack leftover = adaptor.addItems(stack);
+		player.openContainer.detectAndSendChanges();
+		if (leftover != null)
+			player.entityDropItem(leftover, 0);
+	}
+
+	public static void handleLeftover(final EntityPlayer player, final IAEStack<?> stack)
+	{
+		final ItemStack container = AEApi.instance().definitions().items().itemMEStackPacket().maybeStack(1).get();
+		writeStackNBT(stack, ItemStackNBT.get(container));
+		addToPlayerInvOrDrop(player, container);
+	}
+
+	public static ItemStack getItemFromPlayerInventoryBySlotIndex(final EntityPlayer player, final int slotIndex)
+	{
+		if (slotIndex < 0)
+			return player.inventory.getCurrentItem();
+		if (isBaublesLoaded && slotIndex >= baublesSlotsOffset)
+			return getBaublesInventory(player).getStackInSlot(slotIndex - baublesSlotsOffset);
+		if (slotIndex < player.inventory.getSizeInventory())
+			return player.inventory.getStackInSlot(slotIndex);
+		return null;
+	}
+
+	public static void setPlayerInventorySlotByIndex(
+			final EntityPlayer player, final int slotIndex, final ItemStack stack)
+	{
+		if (isBaublesLoaded && slotIndex >= baublesSlotsOffset)
+			getBaublesInventory(player).setInventorySlotContents(slotIndex - baublesSlotsOffset, stack);
+		else
+			player.inventory.setInventorySlotContents(slotIndex, stack);
+	}
+
+	private static IInventory getBaublesInventory(final EntityPlayer player)
+	{
+		try
+		{
+			final Class<?> baublesApi = Class.forName("baubles.api.BaublesApi", true, Platform.class.getClassLoader());
+			final Method getBaubles = baublesApi.getMethod("getBaubles", EntityPlayer.class);
+			return (IInventory) getBaubles.invoke(null, player);
+		}
+		catch (final ReflectiveOperationException e)
+		{
+			throw new IllegalStateException("Failed to access the Baubles player inventory", e);
+		}
+	}
+
+	@Nullable
+	public static IPart getPartFromTE(@Nullable final TileEntity tile, @Nonnull final ForgeDirection side)
+	{
+		if (tile == null)
+			return null;
+		if (tile instanceof IPartHost)
+			return ((IPartHost) tile).getPart(side);
+
+		final IFMP fmp = IntegrationRegistry.INSTANCE.getInstanceIfEnabled(IntegrationType.FMP);
+		final CableBusContainer cableBus = fmp != null ? fmp.getCableContainer(tile) : null;
+		return cableBus != null ? cableBus.getPart(side) : null;
+	}
+
+	@Nullable
+	public static SelectedPart selectPartFromTE(@Nullable final TileEntity tile, @Nonnull final Vec3 pos)
+	{
+		if (tile == null)
+			return null;
+		if (tile instanceof IPartHost)
+			return ((IPartHost) tile).selectPart(pos);
+
+		final IFMP fmp = IntegrationRegistry.INSTANCE.getInstanceIfEnabled(IntegrationType.FMP);
+		final CableBusContainer cableBus = fmp != null ? fmp.getCableContainer(tile) : null;
+		return cableBus != null ? cableBus.selectPart(pos) : null;
 	}
 }
