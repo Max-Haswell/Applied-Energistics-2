@@ -60,8 +60,8 @@ minecraft {
 	runDir = "eclipse"
 }
 
-def gtnhAe2DevJar = fileTree(dir: 'lib', include: 'appliedenergistics2-rv3-beta-*-GTNH-dev.jar').singleFile
-def gtnhAe2RuntimeJar = fileTree(dir: 'lib', include: 'appliedenergistics2-rv3-beta-*-GTNH.jar').singleFile
+def gtnhAe2DevJar = fileTree(dir: 'lib', include: ['appliedenergistics2-rv3-beta-*-GTNH-dev.jar', 'appliedenergistics2-*-rv3-beta-*-GTNH-dev.jar']).singleFile
+def gtnhAe2RuntimeJar = fileTree(dir: 'lib', include: ['appliedenergistics2-rv3-beta-*-GTNH.jar', 'appliedenergistics2-*-rv3-beta-*-GTNH.jar']).singleFile
 def gtnhlibDevJar = fileTree(dir: 'lib', include: 'gtnhlib-*-dev.jar').singleFile
 
 dependencies {

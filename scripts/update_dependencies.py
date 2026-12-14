@@ -27,12 +27,14 @@ DEPENDENCIES = (
         "owner": "GTNewHorizons",
         "repository": "Applied-Energistics-2-Unofficial",
         "tag_prefix": "rv3-beta-",
-        "artifact_asset": re.compile(r"^appliedenergistics2-rv3-beta-\d+-GTNH-dev\.jar$"),
-        "source_asset": re.compile(r"^appliedenergistics2-rv3-beta-\d+-GTNH-sources\.jar$"),
+        # The local source overlays still depend on APIs removed after rv3-beta-103.
+        "max_tag_number": 103,
+        "artifact_asset": re.compile(r"^appliedenergistics2-(?:1\.7\.10-)?rv3-beta-\d+-GTNH-dev\.jar$"),
+        "source_asset": re.compile(r"^appliedenergistics2-(?:1\.7\.10-)?rv3-beta-\d+-GTNH-sources\.jar$"),
         "additional_required_assets": {
-            "runtime": re.compile(r"^appliedenergistics2-rv3-beta-\d+-GTNH\.jar$")
+            "runtime": re.compile(r"^appliedenergistics2-(?:1\.7\.10-)?rv3-beta-\d+-GTNH\.jar$")
         },
-        "cleanup_patterns": ("appliedenergistics2-rv3-beta-*.jar",),
+        "cleanup_patterns": ("appliedenergistics2-rv3-beta-*.jar", "appliedenergistics2-*-rv3-beta-*.jar"),
     },
     {
         "name": "GTNHLib (required by GTNH AE2)",
@@ -210,6 +212,12 @@ def release_assets(dependency, release):
     if tag_prefix and not tag.startswith(tag_prefix):
         return None
 
+    max_tag_number = dependency.get("max_tag_number")
+    if max_tag_number is not None:
+        version_match = re.fullmatch(r"rv3-beta-(\d+)-GTNH", tag)
+        if version_match is None or int(version_match.group(1)) > max_tag_number:
+            return None
+
     assets = release.get("assets", [])
     artifact_pattern = dependency["artifact_asset"]
     artifacts = [asset for asset in assets if artifact_pattern.fullmatch(asset.get("name", ""))]
@@ -274,12 +282,17 @@ def latest_release(dependency):
         if assets is not None:
             return latest["tag_name"], assets
 
-    releases_url = f"{api_root}?per_page=100"
-    releases = fetch_json(releases_url, dependency["name"])
-    for release in releases:
-        assets = release_assets(dependency, release)
-        if assets is not None:
-            return release["tag_name"], assets
+    page = 1
+    while True:
+        releases_url = f"{api_root}?per_page=100&page={page}"
+        releases = fetch_json(releases_url, dependency["name"])
+        for release in releases:
+            assets = release_assets(dependency, release)
+            if assets is not None:
+                return release["tag_name"], assets
+        if len(releases) < 100:
+            break
+        page += 1
 
     raise RuntimeError(
         f"No stable {dependency['name']} release has an asset matching "
