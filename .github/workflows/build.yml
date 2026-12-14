@@ -44,8 +44,15 @@ jobs:
           from pathlib import Path
           import sys
 
-          lines = Path(sys.argv[1]).read_text(errors="replace").splitlines()[-80:]
-          details = "\n".join(lines)
+          lines = Path(sys.argv[1]).read_text(errors="replace").splitlines()
+          errors = []
+          for index, line in enumerate(lines):
+              if " error:" in line or "cannot find symbol" in line:
+                  errors.extend(lines[max(0, index - 1):min(len(lines), index + 5)])
+          diagnostics = list(dict.fromkeys(errors))
+          selected = diagnostics if diagnostics else lines[-80:]
+          details = "\n".join(selected)
+          details = details[-12000:]
           details = details.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
           print(details)
           PY
