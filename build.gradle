@@ -75,8 +75,10 @@ dependencies {
 
 	compile name: 'CoFHCore-[1.7.10]3.1.4-329-dev'
 
-	// These two legacy APIs have no compatible GitHub release JARs available to the updater.
-	compile name: 'DragonAPI-1.7.10-V13b-dev'
+	// V33b is the supplied Java 8 / Minecraft 1.7.10 DragonAPI artifact.
+	compile name: 'DragonAPI-1.7.10-V33b'
+
+	// RotaryCraftAPI stays at its current version because no replacement was found.
 	compile name: 'RotaryCraftAPI-1.7.1-V13a-dev'
 	compile name: archivesBaseName + '-' + version + '-dev'
 }

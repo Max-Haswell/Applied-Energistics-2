@@ -98,6 +98,14 @@ jobs:
           print(f"Server artifact: {server_jars[0]} (EventHelper hooks and required-mod declaration present)")
           PY
 
+      - name: Upload refreshed dependency JARs
+        uses: actions/upload-artifact@v7
+        with:
+          name: appliedenergistics2-dependencies-${{ github.run_number }}-${{ github.run_attempt }}
+          path: lib/*.jar
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Upload release JARs
         uses: actions/upload-artifact@v7
         with:
@@ -105,6 +113,51 @@ jobs:
           path: build/libs/*.jar
           if-no-files-found: error
           retention-days: 90
+
+  persist-dependencies:
+    name: Persist refreshed dependency JARs
+    if: github.event_name == 'push' && github.ref_type == 'branch'
+    needs: build
+    runs-on: ubuntu-22.04
+    permissions:
+      actions: read
+      contents: write
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Download refreshed dependency JARs
+        uses: actions/download-artifact@v8
+        with:
+          name: appliedenergistics2-dependencies-${{ github.run_number }}-${{ github.run_attempt }}
+          path: dependency-libraries
+
+      - name: Commit dependency updates
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin "$GITHUB_REF_NAME"
+          remote_head="$(git rev-parse FETCH_HEAD)"
+          if [[ "$remote_head" != "$GITHUB_SHA" ]]; then
+            echo "::warning::Branch advanced during the build; a newer run will persist dependencies."
+            exit 0
+          fi
+
+          find lib -maxdepth 1 -type f -name '*.jar' -delete
+          cp dependency-libraries/*.jar lib/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A lib
+          if git diff --cached --quiet; then
+            echo "Dependency JARs are already up to date in the repository."
+            exit 0
+          fi
+
+          git commit -m "Update dependency JARs from build ${GITHUB_RUN_NUMBER} [skip ci]"
+          git push origin "HEAD:refs/heads/${GITHUB_REF_NAME}"
 
   publish-release:
     name: Publish combined Client/Server GitHub Release

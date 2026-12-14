@@ -106,6 +106,11 @@ DEPENDENCIES = (
     },
 )
 
+PINNED_ARTIFACTS = (
+    ("DragonAPI-1.7.10-V33b.jar", "b4f66b0ab76507c8e807c0d39e7a3f50fb46cfbbe4d44a44ca94c527f3ca439c"),
+    ("RotaryCraftAPI-1.7.1-V13a-dev.jar", "614b2fd1ef4d4c17351e9b826cb196d329800f0edea6288b6a352f1aba786402"),
+)
+
 
 def request(url, accept):
     headers = {"Accept": accept, "User-Agent": USER_AGENT}
@@ -148,6 +153,26 @@ def sha256_file(path):
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def validate_pinned_artifacts():
+    for filename, expected_digest in PINNED_ARTIFACTS:
+        path = LIBRARY_DIR / filename
+        if not path.is_file():
+            raise RuntimeError(f"Required pinned dependency is missing: {path}")
+
+        try:
+            with zipfile.ZipFile(path) as archive:
+                invalid_entry = archive.testzip()
+                if invalid_entry is not None:
+                    raise RuntimeError(f"Pinned dependency {filename} is corrupt at {invalid_entry!r}")
+        except zipfile.BadZipFile as error:
+            raise RuntimeError(f"Pinned dependency {filename} is not a valid JAR") from error
+
+        actual_digest = sha256_file(path)
+        if actual_digest != expected_digest:
+            raise RuntimeError(f"Pinned dependency {filename} does not match its expected SHA-256 digest")
+        print(f"Pinned dependency verified: {filename}")
 
 
 def release_assets(dependency, release):
@@ -308,6 +333,8 @@ def update_dependency(dependency):
 
 def main():
     LIBRARY_DIR.mkdir(parents=True, exist_ok=True)
+    validate_pinned_artifacts()
+
     for dependency in DEPENDENCIES:
         update_dependency(dependency)
 
