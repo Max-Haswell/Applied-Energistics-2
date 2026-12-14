@@ -37,6 +37,7 @@ import appeng.api.storage.data.IItemList;
 import appeng.api.util.DimensionalCoord;
 import appeng.core.AELog;
 import appeng.hooks.TickHandler;
+import appeng.me.cache.CraftingGridCache;
 import com.gamerforea.ae.EventConfig;
 import com.google.common.base.Stopwatch;
 import net.minecraft.entity.player.EntityPlayer;
@@ -46,6 +47,7 @@ import net.minecraft.world.World;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 public class CraftingJob implements Runnable, ICraftingJob
@@ -126,6 +128,12 @@ public class CraftingJob implements Runnable, ICraftingJob
 	{
 		what = what.copy();
 		this.missing.add(what);
+	}
+
+	@Override
+	public Future<ICraftingJob> schedule()
+	{
+		return CraftingGridCache.getCraftingPool().submit(this, this);
 	}
 
 	@Override

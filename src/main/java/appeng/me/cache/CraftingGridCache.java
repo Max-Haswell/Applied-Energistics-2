@@ -72,6 +72,11 @@ public class CraftingGridCache
 		CRAFTING_POOL = Executors.newCachedThreadPool(factory);
 	}
 
+	public static ExecutorService getCraftingPool()
+	{
+		return CRAFTING_POOL;
+	}
+
 	private final Set<CraftingCPUCluster> craftingCPUClusters = new HashSet<>();
 	private final Set<ICraftingProvider> craftingProviders = new HashSet<>();
 	private final Map<IGridNode, ICraftingWatcher> craftingWatchers = new HashMap<>();
@@ -417,6 +422,12 @@ public class CraftingGridCache
 	public StorageChannel getChannel()
 	{
 		return StorageChannel.ITEMS;
+	}
+
+	@Override
+	public ImmutableMap<IAEItemStack, ImmutableList<ICraftingPatternDetails>> getCraftingPatterns()
+	{
+		return ImmutableMap.copyOf(this.craftableItems);
 	}
 
 	@Override
