@@ -33,6 +33,7 @@ import appeng.items.misc.ItemPaintBall;
 import appeng.items.parts.ItemFacade;
 import appeng.items.storage.ItemBasicStorageCell;
 import appeng.items.storage.ItemCreativeStorageCell;
+import appeng.items.storage.ItemExtremeStorageCell;
 import appeng.items.storage.ItemSpatialStorageCell;
 import appeng.items.storage.ItemViewCell;
 import appeng.items.tools.ToolBiometricCard;
@@ -73,6 +74,7 @@ public final class ApiItems implements IItems
 	private final IItemDefinition portableCell;
 
 	private final IItemDefinition cellCreative;
+	private final IItemDefinition cellSingularity;
 	private final IItemDefinition viewCell;
 
 	private final IItemDefinition cell1k;
@@ -135,6 +137,8 @@ public final class ApiItems implements IItems
 		this.cell4k = constructor.registerItemDefinition(new ItemBasicStorageCell(MaterialType.Cell4kPart, 4));
 		this.cell16k = constructor.registerItemDefinition(new ItemBasicStorageCell(MaterialType.Cell16kPart, 16));
 		this.cell64k = constructor.registerItemDefinition(new ItemBasicStorageCell(MaterialType.Cell64kPart, 64));
+		this.cellSingularity = constructor.registerItemDefinition(
+				new ItemExtremeStorageCell("Singularity", Long.MAX_VALUE / 16, 1, 4096, 15000D));
 
 		this.spatialCell2 = constructor.registerItemDefinition(new ItemSpatialStorageCell(2));
 		this.spatialCell16 = constructor.registerItemDefinition(new ItemSpatialStorageCell(16));
@@ -328,6 +332,12 @@ public final class ApiItems implements IItems
 	public IItemDefinition cell64k()
 	{
 		return this.cell64k;
+	}
+
+	@Override
+	public IItemDefinition cellSingularity()
+	{
+		return this.cellSingularity;
 	}
 
 	@Override
