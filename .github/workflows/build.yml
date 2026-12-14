@@ -10,6 +10,11 @@ on:
 permissions:
   contents: read
 
+# Serialize branch-push builds so release numbers are chosen after the previous release is published.
+concurrency:
+  group: ${{ github.event_name == 'push' && github.ref_type == 'branch' && 'ae2-push-release' || github.run_id }}
+  cancel-in-progress: false
+
 jobs:
   build:
     name: Build client and server JARs
@@ -44,11 +49,32 @@ jobs:
           java-version: '8'
           cache: gradle
 
+      - name: Select release version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF_TYPE" == "branch" ]]; then
+            release_tags="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[].tag_name')"
+            latest_release_number="$(printf '%s\n' "$release_tags" \
+              | grep -E '^rv3-beta-v1108-GTNH-v[0-9]+$' \
+              | grep -oE '[0-9]+$' \
+              | sort -n \
+              | tail -n 1 || true)"
+            next_release_number=$(( ${latest_release_number:-2} + 1 ))
+            release_version="rv3-beta-v1108-GTNH-v${next_release_number}"
+          else
+            release_version="rv3-beta-v1108-GTNH-v3"
+          fi
+          echo "AE2_RELEASE_VERSION=${release_version}" >> "$GITHUB_ENV"
+          echo "Building ${release_version}"
+
       - name: Build client and server release JARs
         shell: bash
         run: |
           set +e
-          ./gradlew --no-daemon --stacktrace clean build 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"
+          ./gradlew --no-daemon --stacktrace -Pae2ReleaseVersion="$AE2_RELEASE_VERSION" clean build 2>&1 | tee "$RUNNER_TEMP/gradle-build.log"
           gradle_status=${PIPESTATUS[0]}
           set -e
           if (( gradle_status != 0 )); then
@@ -221,7 +247,7 @@ jobs:
           name: appliedenergistics2-release-${{ github.run_number }}-${{ github.run_attempt }}
           path: release-assets
 
-      - name: Create or update combined Client/Server release
+      - name: Create new combined Client/Server release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -262,21 +288,26 @@ jobs:
           release_tag="$client_version"
           release_title="Applied Energistics 2 - ${client_version}"
 
-          release_notes=$(printf '### Внесённые изменения\n\n| # | Описание изменения | Коммит |\n|---|---|---|\n| 1 | AE2 разделён на клиентскую и серверную сборки: клиентский JAR не использует API EventHelper, серверный JAR включает интеграцию и требует EventHelper. | [`83244cd`](https://github.com/Max-Haswell/Applied-Energistics-2/commit/83244cd562035e6a4118ca3ce6bf46f5087e4ec2) |\n\n---\n\n### Установка\n\n1. Установите Minecraft 1.7.10 и совместимый Forge (сборка использует Forge 10.13.4.1614).\n2. На клиент поместите `%s` в папку `mods`.\n3. На сервер поместите `%s` в папку `mods` вместо клиентского JAR.\n4. Установите на сервер [EventHelper](https://github.com/Max-Haswell/EventHelper/releases). Клиентская сборка не требует EventHelper.\n5. Удалите предыдущие версии AE2 на клиенте и сервере, если они есть.' "$client_name" "$server_name")
+          release_notes=$(cat <<EOF
+          ### Установка
+
+          1. Установите Minecraft 1.7.10 и совместимый Forge (сборка использует Forge 10.13.4.1614).
+          2. На клиент поместите \`${client_name}\` в папку \`mods\`.
+          3. На сервер поместите \`${server_name}\` в папку \`mods\` вместо клиентского JAR.
+          4. Установите на сервер [EventHelper](https://github.com/Max-Haswell/EventHelper/releases). Клиентская сборка не требует EventHelper.
+          5. Удалите предыдущие версии AE2 на клиенте и сервере, если они есть.
+          EOF
+          )
 
           if gh release view "$release_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$release_tag" "$client_jar" "$server_jar" --clobber --repo "$GITHUB_REPOSITORY"
-            gh release edit "$release_tag" \
-              --repo "$GITHUB_REPOSITORY" \
-              --prerelease=false \
-              --latest \
-              --title "$release_title" \
-              --notes "$release_notes"
-          else
-            gh release create "$release_tag" "$client_jar" "$server_jar" \
-              --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" \
-              --latest \
-              --title "$release_title" \
-              --notes "$release_notes"
+            echo "::error::Refusing to overwrite existing release $release_tag"
+            exit 1
           fi
+
+          gh release create "$release_tag" "$client_jar" "$server_jar" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --latest \
+            --title "$release_title" \
+            --generate-notes \
+            --notes "$release_notes"

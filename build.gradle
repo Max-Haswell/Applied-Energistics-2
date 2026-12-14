@@ -44,7 +44,8 @@ configurations {
 
 [compileJava, compileTestJava, compileServerJava]*.options*.encoding = 'UTF-8'
 
-version = "rv3-beta-6"
+def ae2ReleaseVersion = project.findProperty('ae2ReleaseVersion') ?: 'rv3-beta-v1108-GTNH-v3'
+version = ae2ReleaseVersion
 group= "appeng"
 archivesBaseName = "appliedenergistics2"
 
@@ -94,7 +95,7 @@ dependencies {
 
 jar {
 	classifier = 'client'
-	archiveName = 'Applied.Energistics.2-rv3-beta-v6-client.jar'
+	archiveName = "Applied.Energistics.2-${ae2ReleaseVersion}-client.jar"
 	manifest {
 		attributes 'FMLCorePlugin': 'appeng.transformer.AppEngCore'
 		attributes 'FMLCorePluginContainsFMLMod': 'true'
@@ -106,7 +107,7 @@ jar {
 
 task serverJar(type: Jar) {
 	classifier = 'server'
-	archiveName = 'Applied.Energistics.2-rv3-beta-v6-server.jar'
+	archiveName = "Applied.Energistics.2-${ae2ReleaseVersion}-server.jar"
 	from sourceSets.main.output
 	from sourceSets.server.output
 	from zipTree(gtnhAe2RuntimeJar)
