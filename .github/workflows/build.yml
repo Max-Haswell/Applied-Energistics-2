@@ -65,12 +65,28 @@ jobs:
               details = f"Java compiler diagnostics ({len(diagnostics)} errors):\\n" + "\\n".join(diagnostics)
           else:
               details = "\\n".join(lines[-80:])
-          details = details[:12000]
-          details = details.replace("%", "%25").replace("\\r", "%0D").replace("\\n", "%0A")
-          print(details)
+          encoded_lines = [
+              line.replace("%", "%25").replace("\\r", "%0D").replace("\\n", "%0A")
+              for line in details.split("\\n")
+          ]
+          chunks = []
+          chunk = ""
+          for line in encoded_lines:
+              candidate = f"{chunk}%0A{line}" if chunk else line
+              if len(candidate) > 3000 and chunk:
+                  chunks.append(chunk)
+                  chunk = line
+              else:
+                  chunk = candidate
+          if chunk:
+              chunks.append(chunk)
+          for index, chunk in enumerate(chunks, start=1):
+              print(f"::error title=Gradle build diagnostics {index}/{len(chunks)}::{chunk}")
           PY
             )
-            echo "::error title=Gradle build diagnostics::$failure_details"
+            while IFS= read -r annotation; do
+              [[ -n "$annotation" ]] && echo "$annotation"
+            done <<< "$failure_details"
             exit "$gradle_status"
           fi
 
