@@ -60,6 +60,10 @@ minecraft {
 	runDir = "eclipse"
 }
 
+def gtnhAe2DevJar = fileTree(dir: 'lib', include: 'appliedenergistics2-rv3-beta-*-GTNH-dev.jar').singleFile
+def gtnhAe2RuntimeJar = fileTree(dir: 'lib', include: 'appliedenergistics2-rv3-beta-*-GTNH.jar').singleFile
+def gtnhlibDevJar = fileTree(dir: 'lib', include: 'gtnhlib-*-dev.jar').singleFile
+
 dependencies {
 	// EventHelper is only used by the server variant.
 	serverCompile fileTree(dir: 'lib', include: 'EventHelper-*-dev.jar')
@@ -72,6 +76,8 @@ dependencies {
 	compile fileTree(dir: 'lib', include: 'buildcraft-*-dev.jar')
 	compile fileTree(dir: 'lib', include: 'Industrial.Craft.2-v2.*-dev.jar')
 	compile fileTree(dir: 'lib', include: 'Mekanism-Community-Edition-1.7.10-*-API.jar')
+	compile files(gtnhAe2DevJar)
+	compile files(gtnhlibDevJar)
 
 	compile name: 'CoFHCore-[1.7.10]3.1.4-329-dev'
 
@@ -80,7 +86,6 @@ dependencies {
 
 	// RotaryCraftAPI stays at its current version because no replacement was found.
 	compile name: 'RotaryCraftAPI-1.7.1-V13a-dev'
-	compile name: archivesBaseName + '-' + version + '-dev'
 }
 
 jar {
@@ -92,7 +97,7 @@ jar {
 	}
 
 	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-	from zipTree('lib/' + archivesBaseName + '-' + version + '.jar')
+	from zipTree(gtnhAe2RuntimeJar)
 }
 
 task serverJar(type: Jar) {
@@ -100,7 +105,7 @@ task serverJar(type: Jar) {
 	archiveName = 'Applied.Energistics.2-rv3-beta-v6-server.jar'
 	from sourceSets.main.output
 	from sourceSets.server.output
-	from zipTree('lib/' + archivesBaseName + '-' + version + '.jar')
+	from zipTree(gtnhAe2RuntimeJar)
 	manifest {
 		attributes 'FMLCorePlugin': 'appeng.transformer.AppEngCore'
 		attributes 'FMLCorePluginContainsFMLMod': 'true'

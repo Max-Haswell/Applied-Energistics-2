@@ -23,6 +23,30 @@ LIBRARY_DIR = ROOT / "lib"
 # repository publishes releases for more than one Minecraft version.
 DEPENDENCIES = (
     {
+        "name": "Applied Energistics 2 (GTNH)",
+        "owner": "GTNewHorizons",
+        "repository": "Applied-Energistics-2-Unofficial",
+        "tag_prefix": "rv3-beta-",
+        "artifact_asset": re.compile(r"^appliedenergistics2-rv3-beta-\d+-GTNH-dev\.jar$"),
+        "source_asset": re.compile(r"^appliedenergistics2-rv3-beta-\d+-GTNH-sources\.jar$"),
+        "additional_required_assets": {
+            "runtime": re.compile(r"^appliedenergistics2-rv3-beta-\d+-GTNH\.jar$")
+        },
+        "cleanup_patterns": ("appliedenergistics2-rv3-beta-*.jar",),
+    },
+    {
+        "name": "GTNHLib (required by GTNH AE2)",
+        "owner": "GTNewHorizons",
+        "repository": "GTNHLib",
+        "tag_prefix": "0.",
+        "artifact_asset": re.compile(r"^gtnhlib-.+-dev\.jar$"),
+        "source_asset": re.compile(r"^gtnhlib-.+-sources\.jar$"),
+        "additional_required_assets": {
+            "runtime": re.compile(r"^gtnhlib-\d+\.\d+\.\d+\.jar$")
+        },
+        "cleanup_patterns": ("gtnhlib-*.jar",),
+    },
+    {
         "name": "EventHelper",
         "owner": "Max-Haswell",
         "repository": "EventHelper",
@@ -206,6 +230,14 @@ def release_assets(dependency, release):
             )
         if sources:
             selected_assets["sources"] = sources[0]
+
+    for asset_key, pattern in dependency.get("additional_required_assets", {}).items():
+        matches = [asset for asset in assets if pattern.fullmatch(asset.get("name", ""))]
+        if len(matches) != 1:
+            raise RuntimeError(
+                f"Expected one {asset_key} JAR for {dependency['name']} release {tag!r}, found {len(matches)}"
+            )
+        selected_assets[asset_key] = matches[0]
 
     expected_path_prefix = f"/{dependency['owner']}/{dependency['repository']}/releases/download/"
     for asset in selected_assets.values():
