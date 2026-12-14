@@ -1,7 +1,9 @@
 package com.gamerforea.ae;
 
 import cpw.mods.fml.common.Loader;
+import net.minecraftforge.common.config.ConfigCategory;
 import net.minecraftforge.common.config.Configuration;
+import net.minecraftforge.common.config.Property;
 
 import java.io.File;
 import java.util.Arrays;
