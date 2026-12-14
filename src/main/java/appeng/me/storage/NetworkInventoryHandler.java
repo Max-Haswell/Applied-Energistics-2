@@ -18,6 +18,9 @@
 
 package appeng.me.storage;
 
+import static appeng.util.item.AEFluidStackType.FLUID_STACK_TYPE;
+import static appeng.util.item.AEItemStackType.ITEM_STACK_TYPE;
+
 import appeng.api.config.AccessRestriction;
 import appeng.api.config.Actionable;
 import appeng.api.config.SecurityPermissions;
@@ -30,6 +33,7 @@ import appeng.api.networking.security.PlayerSource;
 import appeng.api.storage.IMEInventoryHandler;
 import appeng.api.storage.StorageChannel;
 import appeng.api.storage.data.IAEStack;
+import appeng.api.storage.data.IAEStackType;
 import appeng.api.storage.data.IItemList;
 import appeng.me.cache.SecurityCache;
 import appeng.util.ItemSorters;
@@ -43,15 +47,15 @@ public class NetworkInventoryHandler<T extends IAEStack<T>> implements IMEInvent
 	private static final ThreadLocal<LinkedList> DEPTH_SIM = new ThreadLocal<>();
 	private static final Comparator<Integer> PRIORITY_SORTER = (o1, o2) -> ItemSorters.compareInt(o2, o1);
 	private static int currentPass = 0;
-	private final StorageChannel myChannel;
+	private final IAEStackType<T> myStackType;
 	private final SecurityCache security;
 	// final TreeMultimap<Integer, IMEInventoryHandler<T>> priorityInventory;
 	private final NavigableMap<Integer, List<IMEInventoryHandler<T>>> priorityInventory;
 	private int myPass = 0;
 
-	public NetworkInventoryHandler(final StorageChannel chan, final SecurityCache security)
+	public NetworkInventoryHandler(final IAEStackType<T> stackType, final SecurityCache security)
 	{
-		this.myChannel = chan;
+		this.myStackType = stackType;
 		this.security = security;
 		this.priorityInventory = new TreeMap<>(PRIORITY_SORTER); // TreeMultimap.create(
 		// prioritySorter,
@@ -258,7 +262,17 @@ public class NetworkInventoryHandler<T extends IAEStack<T>> implements IMEInvent
 	@Override
 	public StorageChannel getChannel()
 	{
-		return this.myChannel;
+		if (this.myStackType == ITEM_STACK_TYPE)
+			return StorageChannel.ITEMS;
+		if (this.myStackType == FLUID_STACK_TYPE)
+			return StorageChannel.FLUIDS;
+		return null;
+	}
+
+	@Override
+	public IAEStackType<T> getStackType()
+	{
+		return this.myStackType;
 	}
 
 	@Override

@@ -28,7 +28,10 @@ import appeng.api.networking.events.MENetworkEventSubscribe;
 import appeng.api.networking.events.MENetworkPowerStatusChange;
 import appeng.api.parts.ISimplifiedBundle;
 import appeng.api.storage.IMEInventory;
+import appeng.api.storage.data.IAEFluidStack;
 import appeng.api.storage.data.IAEItemStack;
+import appeng.api.storage.data.IAEStack;
+import appeng.api.storage.data.IItemList;
 import appeng.api.util.WorldCoord;
 import appeng.me.cluster.IAECluster;
 import appeng.me.cluster.IAEMultiBlock;
@@ -238,7 +241,8 @@ public class TileCraftingTile extends AENetworkTile implements IAEMultiBlock, IP
 				this.cluster.cancel();
 			// TODO gamerforEA code end
 
-			final IMEInventory<IAEItemStack> inv = this.cluster.getInventory();
+			@SuppressWarnings("unchecked")
+			final IMEInventory<IAEStack> inv = (IMEInventory<IAEStack>) (IMEInventory<?>) this.cluster.getInventory();
 			final LinkedList<WorldCoord> places = new LinkedList<>();
 			final Iterator<IGridHost> i = this.cluster.getTiles();
 
@@ -256,12 +260,8 @@ public class TileCraftingTile extends AENetworkTile implements IAEMultiBlock, IP
 						final WorldCoord wc = new WorldCoord(te);
 						wc.add(d, 1);
 
-						// TODO gamerforEA code start
-						if (!this.worldObj.getChunkFromBlockCoords(wc.x, wc.z).isChunkLoaded)
-							return;
-						// TODO gamerforEA code end
-
-						if (this.worldObj.isAirBlock(wc.x, wc.y, wc.z))
+						if (Platform.getLoadedChunk(this.worldObj, wc.x, wc.z) != null
+								&& this.worldObj.isAirBlock(wc.x, wc.y, wc.z))
 							places.add(wc);
 					}
 				}
@@ -272,41 +272,72 @@ public class TileCraftingTile extends AENetworkTile implements IAEMultiBlock, IP
 			if (places.isEmpty())
 				throw new IllegalStateException(this.cluster + " does not contain any kind of blocks, which were destroyed.");
 
-			/* TODO gamerforEA code replace, old code:
-			for (IAEItemStack ais : inv.getAvailableItems(AEApi.instance().storage().createItemList()))
-			{
-				ais = ais.copy();
-				ais.setStackSize(ais.getItemStack().getMaxStackSize());
-				while (true)
-				{
-					final IAEItemStack g = inv.extractItems(ais.copy(), Actionable.MODULATE, this.cluster.getActionSource());
-					if (g == null)
-						break;
-			
-					final WorldCoord wc = places.poll();
-					places.add(wc);
-			
-					Platform.spawnDrops(this.worldObj, wc.x, wc.y, wc.z, Collections.singletonList(g.getItemStack()));
-				}
-			} */
 			if (EventConfig.autoCraftFixMode != 0)
-				for (IAEItemStack ais : inv.getAvailableItems(AEApi.instance().storage().createItemList()))
+			{
+				final IItemList available = AEApi.instance().storage().createAEStackList();
+				for (final Object stackObject : inv.getAvailableItems(available))
 				{
-					ais = ais.copy();
-					ais.setStackSize(ais.getItemStack().getMaxStackSize());
-					while (true)
+					if (!(stackObject instanceof IAEStack<?>))
+						continue;
+					final IAEStack<?> stack = (IAEStack<?>) stackObject;
+
+					if (stack instanceof IAEItemStack)
 					{
-						final IAEItemStack g = inv.extractItems(ais.copy(), Actionable.MODULATE, this.cluster.getActionSource());
-						if (g == null)
-							break;
+						final IAEItemStack item = (IAEItemStack) stack;
+						final ItemStack itemStack = item.getItemStack();
+						if (itemStack == null)
+							continue;
 
-						final WorldCoord wc = places.poll();
-						places.add(wc);
+						final IAEItemStack request = item.copy();
+						request.setStackSize(itemStack.getMaxStackSize());
+						while (true)
+						{
+							final Object extracted = inv.extractItems(
+									request.copy(), Actionable.MODULATE, this.cluster.getActionSource());
+							if (!(extracted instanceof IAEItemStack))
+								break;
 
-						if (EventConfig.autoCraftFixMode == 1)
-							Platform.spawnDrops(this.worldObj, wc.x, wc.y, wc.z, Collections.singletonList(g.getItemStack()));
+							final IAEItemStack itemDrop = (IAEItemStack) extracted;
+							final WorldCoord wc = places.poll();
+							places.add(wc);
+
+							if (EventConfig.autoCraftFixMode == 1)
+							{
+								final ItemStack dropStack = itemDrop.getItemStack();
+								if (dropStack != null)
+									Platform.spawnDrops(this.worldObj, wc.x, wc.y, wc.z,
+											Collections.singletonList(dropStack));
+							}
+						}
+					}
+					else if (stack instanceof IAEFluidStack && Platform.stackConvertPacket(stack) != null)
+					{
+						final IAEStack<?> request = stack.copy();
+						while (true)
+						{
+							final Object extracted = inv.extractItems(
+									request.copy(), Actionable.MODULATE, this.cluster.getActionSource());
+							if (!(extracted instanceof IAEStack<?>))
+								break;
+
+							final IAEItemStack packet = Platform.stackConvertPacket((IAEStack<?>) extracted);
+							if (packet == null)
+								break;
+
+							final WorldCoord wc = places.poll();
+							places.add(wc);
+
+							if (EventConfig.autoCraftFixMode == 1)
+							{
+								final ItemStack packetStack = packet.getItemStack();
+								if (packetStack != null)
+									Platform.spawnDrops(this.worldObj, wc.x, wc.y, wc.z,
+										Collections.singletonList(packetStack));
+							}
+						}
 					}
 				}
+			}
 
 			if (EventConfig.autoCraftFixMode == 0)
 				this.cluster.cancel();

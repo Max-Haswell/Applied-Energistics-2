@@ -18,6 +18,7 @@ import appeng.api.networking.security.BaseActionSource;
 import appeng.api.storage.ICellHandler;
 import appeng.api.storage.IMEInventory;
 import appeng.api.storage.data.IAEStack;
+import appeng.api.storage.data.IAEStackType;
 
 public class DriveWatcher<T extends IAEStack<T>> extends MEInventoryHandler<T> {
 
@@ -25,12 +26,26 @@ public class DriveWatcher<T extends IAEStack<T>> extends MEInventoryHandler<T> {
     private final ItemStack is;
     private final ICellHandler handler;
     private final IChestOrDrive cord;
+    private final int slot;
 
-    public DriveWatcher(final IMEInventory<T> i, final ItemStack is, final ICellHandler han, final IChestOrDrive cod) {
-        super(i, i.getStackType());
+    public DriveWatcher(final IMEInventory<T> i, final ItemStack is, final ICellHandler han,
+            final IChestOrDrive cod) {
+        this(i, is, han, cod, 0);
+    }
+
+    @SuppressWarnings("unchecked")
+    public DriveWatcher(final IMEInventory<T> i, final ItemStack is, final ICellHandler han,
+            final IChestOrDrive cod, final int slot) {
+        super(i, (IAEStackType<T>) i.getStackType());
         this.is = is;
         this.handler = han;
         this.cord = cod;
+        this.slot = slot;
+    }
+
+    @Override
+    public int getSlot() {
+        return this.slot;
     }
 
     @Override

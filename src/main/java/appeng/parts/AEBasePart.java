@@ -31,12 +31,17 @@ import appeng.api.util.AECableType;
 import appeng.api.util.AEColor;
 import appeng.api.util.DimensionalCoord;
 import appeng.api.util.IConfigManager;
+import appeng.api.storage.StorageName;
+import appeng.api.storage.data.IAEStack;
 import appeng.helpers.ICustomNameObject;
+import appeng.helpers.IOreFilterable;
 import appeng.helpers.IPriorityHost;
 import appeng.me.helpers.AENetworkProxy;
 import appeng.me.helpers.IGridProxyable;
 import appeng.parts.networking.PartCable;
 import appeng.tile.inventory.AppEngInternalAEInventory;
+import appeng.tile.inventory.IAEStackInventory;
+import appeng.tile.inventory.IIAEStackInventory;
 import appeng.util.Platform;
 import appeng.util.SettingsFrom;
 import com.google.common.base.Preconditions;
@@ -55,6 +60,7 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.IIcon;
 import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
+import net.minecraftforge.common.util.Constants.NBT;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import java.io.IOException;
@@ -375,12 +381,19 @@ public abstract class AEBasePart implements IPart, IGridProxyable, IActionHost, 
 	 */
 	private void uploadSettings(final SettingsFrom from, final NBTTagCompound compound)
 	{
-		if (compound != null)
+		if (compound == null)
+			return;
+
+		if (compound.hasKey("display", NBT.TAG_COMPOUND))
 		{
-			final IConfigManager cm = this.getConfigManager();
-			if (cm != null)
-				cm.readFromNBT(compound);
+			final NBTTagCompound display = compound.getCompoundTag("display");
+			if (display.hasKey("Name", NBT.TAG_STRING))
+				this.setCustomName(display.getString("Name"));
 		}
+
+		final IConfigManager cm = this.getConfigManager();
+		if (cm != null)
+			cm.readFromNBT(compound);
 
 		if (this instanceof IPriorityHost)
 		{
@@ -388,17 +401,42 @@ public abstract class AEBasePart implements IPart, IGridProxyable, IActionHost, 
 			pHost.setPriority(compound.getInteger("priority"));
 		}
 
-		final IInventory inv = this.getInventoryByName("config");
-		if (inv instanceof AppEngInternalAEInventory)
+		if (this instanceof IIAEStackInventory)
 		{
-			final AppEngInternalAEInventory target = (AppEngInternalAEInventory) inv;
-			final AppEngInternalAEInventory tmp = new AppEngInternalAEInventory(null, target.getSizeInventory());
-			tmp.readFromNBT(compound, "config");
-			for (int x = 0; x < tmp.getSizeInventory(); x++)
+			final IAEStackInventory inv = ((IIAEStackInventory) this).getAEInventoryByName(StorageName.CONFIG);
+			if (inv != null)
 			{
-				target.setInventorySlotContents(x, tmp.getStackInSlot(x));
+				for (int slot = 0; slot < inv.getSizeInventory(); slot++)
+					inv.putAEStackInSlot(slot, null);
+				inv.readFromNBT(compound, StorageName.CONFIG.getName());
+				for (int slot = 0; slot < inv.getSizeInventory(); slot++)
+				{
+					final IAEStack<?> stack = inv.getAEStackInSlot(slot);
+					if (stack != null)
+					{
+						inv.putAEStackInSlot(slot, null);
+						inv.putAEStackInSlot(slot, stack);
+					}
+				}
 			}
 		}
+		else
+		{
+			final IInventory inv = this.getInventoryByName(StorageName.CONFIG.getName());
+			if (inv instanceof AppEngInternalAEInventory)
+			{
+				final AppEngInternalAEInventory target = (AppEngInternalAEInventory) inv;
+				final AppEngInternalAEInventory tmp = new AppEngInternalAEInventory(null, target.getSizeInventory());
+				tmp.readFromNBT(compound, StorageName.CONFIG.getName());
+				for (int x = 0; x < tmp.getSizeInventory(); x++)
+					target.setInventorySlotContents(x, tmp.getStackInSlot(x));
+			}
+		}
+
+		if (this instanceof IOreFilterable && compound.hasKey("filter", NBT.TAG_STRING))
+			((IOreFilterable) this).setFilter(compound.getString("filter"));
+
+		this.saveChanges();
 	}
 
 	/**
@@ -411,6 +449,13 @@ public abstract class AEBasePart implements IPart, IGridProxyable, IActionHost, 
 	{
 		final NBTTagCompound output = new NBTTagCompound();
 
+		if (this.hasCustomName())
+		{
+			final NBTTagCompound display = new NBTTagCompound();
+			display.setString("Name", this.getCustomName());
+			output.setTag("display", display);
+		}
+
 		final IConfigManager cm = this.getConfigManager();
 		if (cm != null)
 			cm.writeToNBT(output);
@@ -421,9 +466,24 @@ public abstract class AEBasePart implements IPart, IGridProxyable, IActionHost, 
 			output.setInteger("priority", pHost.getPriority());
 		}
 
-		final IInventory inv = this.getInventoryByName("config");
-		if (inv instanceof AppEngInternalAEInventory)
-			((AppEngInternalAEInventory) inv).writeToNBT(output, "config");
+		if (this instanceof IIAEStackInventory)
+		{
+			final IAEStackInventory inv = ((IIAEStackInventory) this).getAEInventoryByName(StorageName.CONFIG);
+			if (inv != null)
+				inv.writeToNBT(output, StorageName.CONFIG.getName());
+		}
+		else
+		{
+			final IInventory inv = this.getInventoryByName(StorageName.CONFIG.getName());
+			if (inv instanceof AppEngInternalAEInventory)
+				((AppEngInternalAEInventory) inv).writeToNBT(output, StorageName.CONFIG.getName());
+		}
+
+		if (this instanceof IOreFilterable)
+		{
+			final String filter = ((IOreFilterable) this).getFilter();
+			output.setString("filter", filter == null ? "" : filter);
+		}
 
 		return output.hasNoTags() ? null : output;
 	}

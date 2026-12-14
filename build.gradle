@@ -21,6 +21,7 @@ buildscript {
 }
 
 repositories {
+	mavenCentral()
 	flatDir {
 		dirs 'lib'
 	}
@@ -79,6 +80,8 @@ dependencies {
 	compile fileTree(dir: 'lib', include: 'Mekanism-Community-Edition-1.7.10-*-API.jar')
 	compile fileTree(dir: 'lib', include: 'gtnhlib-*-dev.jar')
 	compile files(gtnhAe2DevJar)
+	// AE2 beta 1108 exposes FastUtil-backed GUI synchronization types in its API.
+	compile 'it.unimi.dsi:fastutil:8.5.12'
 
 	compile name: 'CoFHCore-[1.7.10]3.1.4-329-dev'
 

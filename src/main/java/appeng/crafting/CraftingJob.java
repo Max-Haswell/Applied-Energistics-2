@@ -89,7 +89,7 @@ public class CraftingJob implements Runnable, ICraftingJob<IAEItemStack>
 		this.callback = callback;
 		final ICraftingGrid cc = grid.getCache(ICraftingGrid.class);
 		final IStorageGrid sg = grid.getCache(IStorageGrid.class);
-		this.original = new MECraftingInventory(sg.getItemInventory(), actionSrc, false, false, false);
+		this.original = new MECraftingInventory(sg, false, false, false);
 
 		this.setTree(this.getCraftingTree(cc, what));
 		this.availableCheck = null;
@@ -107,7 +107,7 @@ public class CraftingJob implements Runnable, ICraftingJob<IAEItemStack>
 
 	IAEItemStack checkUse(final IAEItemStack available)
 	{
-		return this.availableCheck.extractItems(available, Actionable.MODULATE, this.actionSrc);
+		return this.availableCheck.extractItems(available, Actionable.MODULATE);
 	}
 
 	public void writeToNBT(final NBTTagCompound out)

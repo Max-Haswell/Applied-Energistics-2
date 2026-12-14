@@ -40,7 +40,7 @@ import appeng.api.storage.ICellWorkbenchItem;
 import appeng.api.storage.IMEInventory;
 import appeng.api.storage.IMEInventoryHandler;
 import appeng.api.storage.ISaveProvider;
-import appeng.api.storage.StorageChannel;
+import appeng.api.storage.data.AEStackTypeRegistry;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
 import appeng.api.storage.data.IAEStackType;
@@ -69,19 +69,21 @@ import net.minecraftforge.common.util.ForgeDirection;
 import org.apache.commons.lang3.ArrayUtils;
 
 import java.util.ArrayList;
-import java.util.LinkedList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 public class TileDrive extends AENetworkInvTile implements IChestOrDrive, IPriorityHost
 {
 	private final int[] sides = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
 	private final AppEngInternalInventory inv = new AppEngInternalInventory(this, 10);
 	private final ICellHandler[] handlersBySlot = new ICellHandler[10];
-	private final DriveWatcher<IAEItemStack>[] invBySlot = new DriveWatcher[10];
+	private final DriveWatcher<?>[] invBySlot = new DriveWatcher<?>[10];
 	private final BaseActionSource mySrc;
 	private boolean isCached = false;
-	private List<MEInventoryHandler> items = new LinkedList<>();
-	private List<MEInventoryHandler> fluids = new LinkedList<>();
+	@SuppressWarnings("rawtypes")
+	private final Map<IAEStackType<?>, List<IMEInventoryHandler>> cellsMap = new IdentityHashMap<>();
 	private long lastStateChange = 0;
 	private int state = 0;
 	private int priority = 0;
@@ -128,6 +130,27 @@ public class TileDrive extends AENetworkInvTile implements IChestOrDrive, IPrior
 		data.writeInt(this.state);
 	}
 
+	@SuppressWarnings("unchecked")
+	public MEInventoryHandler<IAEItemStack> getCellInvBySlot(final int slot)
+	{
+		return (MEInventoryHandler<IAEItemStack>) this.getCellInvBySlot(slot, ITEM_STACK_TYPE);
+	}
+
+	@SuppressWarnings("rawtypes")
+	public IMEInventoryHandler getCellInvBySlot(final int slot, final IAEStackType<?> type)
+	{
+		if (slot < 0 || slot >= this.invBySlot.length)
+			return null;
+
+		final List<IMEInventoryHandler> cells = this.cellsMap.get(type);
+		if (cells != null)
+			for (final IMEInventoryHandler cell : cells)
+				if (cell.getSlot() == slot)
+					return cell;
+
+		return null;
+	}
+
 	@Override
 	public int getCellCount()
 	{
@@ -140,22 +163,14 @@ public class TileDrive extends AENetworkInvTile implements IChestOrDrive, IPrior
 		if (Platform.isClient())
 			return this.state >> slot * 3 & 3;
 
-		final ItemStack cell = this.inv.getStackInSlot(2);
+		final ItemStack cell = this.inv.getStackInSlot(slot);
 		final ICellHandler ch = this.handlersBySlot[slot];
 
 		final MEInventoryHandler handler = this.invBySlot[slot];
-		if (handler == null)
+		if (handler == null || ch == null)
 			return 0;
 
-		if (handler.getChannel() == StorageChannel.ITEMS)
-			if (ch != null)
-				return ch.getStatusForCell(cell, handler.getInternal());
-
-		if (handler.getChannel() == StorageChannel.FLUIDS)
-			if (ch != null)
-				return ch.getStatusForCell(cell, handler.getInternal());
-
-		return 0;
+		return ch.getStatusForCell(cell, handler.getInternal());
 	}
 
 	@Override
@@ -304,8 +319,9 @@ public class TileDrive extends AENetworkInvTile implements IChestOrDrive, IPrior
 	{
 		if (!this.isCached)
 		{
-			this.items = new LinkedList<>();
-			this.fluids = new LinkedList<>();
+			this.cellsMap.clear();
+			for (final IAEStackType<?> type : AEStackTypeRegistry.getAllTypes())
+				this.cellsMap.put(type, new ArrayList<>());
 
 			double power = 2.0;
 
@@ -321,30 +337,26 @@ public class TileDrive extends AENetworkInvTile implements IChestOrDrive, IPrior
 
 					if (this.handlersBySlot[x] != null)
 					{
-						IMEInventoryHandler cell = this.handlersBySlot[x].getCellInventory(is, this, StorageChannel.ITEMS);
-
-						if (cell != null)
+						for (final IAEStackType<?> type : AEStackTypeRegistry.getAllTypes())
 						{
+							final IMEInventoryHandler cell = this.handlersBySlot[x].getCellInventory(is, this, type);
+							if (cell == null)
+								continue;
+
 							power += this.handlersBySlot[x].cellIdleDrain(is, cell);
 
-							final DriveWatcher<IAEItemStack> ih = new DriveWatcher<>(cell, is, this.handlersBySlot[x], this);
+							@SuppressWarnings({ "rawtypes", "unchecked" })
+							final DriveWatcher<?> ih = new DriveWatcher(cell, is, this.handlersBySlot[x], this, x);
 							ih.setPriority(this.priority);
-							this.invBySlot[x] = ih;
-							this.items.add(ih);
-						}
-						else
-						{
-							cell = this.handlersBySlot[x].getCellInventory(is, this, StorageChannel.FLUIDS);
-
-							if (cell != null)
-							{
-								power += this.handlersBySlot[x].cellIdleDrain(is, cell);
-
-								final DriveWatcher<IAEItemStack> ih = new DriveWatcher<>(cell, is, this.handlersBySlot[x], this);
-								ih.setPriority(this.priority);
+							if (this.invBySlot[x] == null)
 								this.invBySlot[x] = ih;
-								this.fluids.add(ih);
+							List<IMEInventoryHandler> cells = this.cellsMap.get(type);
+							if (cells == null)
+							{
+								cells = new ArrayList<>();
+								this.cellsMap.put(type, cells);
 							}
+							cells.add(ih);
 						}
 					}
 				}
@@ -364,14 +376,16 @@ public class TileDrive extends AENetworkInvTile implements IChestOrDrive, IPrior
 	}
 
 	@Override
-	public List<IMEInventoryHandler> getCellArray(final StorageChannel channel)
+	@SuppressWarnings("rawtypes")
+	public List<IMEInventoryHandler> getCellArray(final IAEStackType<?> type)
 	{
 		if (this.getProxy().isActive())
 		{
 			this.updateState();
-			return (List) (channel == StorageChannel.ITEMS ? this.items : this.fluids);
+			final List<IMEInventoryHandler> cells = this.cellsMap.get(type);
+			return cells == null ? Collections.emptyList() : cells;
 		}
-		return new ArrayList<>();
+		return Collections.emptyList();
 	}
 
 	@Override

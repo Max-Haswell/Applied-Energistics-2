@@ -22,13 +22,16 @@ import appeng.api.config.AccessRestriction;
 import appeng.api.config.Actionable;
 import appeng.api.networking.events.MENetworkStorageEvent;
 import appeng.api.networking.security.BaseActionSource;
+import appeng.api.networking.security.ReshuffleActionSource;
 import appeng.api.storage.IMEInventoryHandler;
 import appeng.api.storage.IMEMonitor;
 import appeng.api.storage.IMEMonitorHandlerReceiver;
 import appeng.api.storage.StorageChannel;
 import appeng.api.storage.data.IAEStack;
+import appeng.api.storage.data.IAEStackType;
 import appeng.api.storage.data.IItemList;
 import appeng.me.storage.ItemWatcher;
+import appeng.util.IterationCounter;
 import com.gamerforea.ae.EventConfig;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Lists;
@@ -48,7 +51,7 @@ public class NetworkMonitor<T extends IAEStack<T>> implements IMEMonitor<T>
 	@Nonnull
 	private final GridStorageCache myGridCache;
 	@Nonnull
-	private final StorageChannel myChannel;
+	private final IAEStackType<T> myStackType;
 	@Nonnull
 	private final IItemList<T> cachedList;
 	@Nonnull
@@ -62,14 +65,21 @@ public class NetworkMonitor<T extends IAEStack<T>> implements IMEMonitor<T>
 
 	private boolean sendEvent = false;
 	private boolean hasChanged = false;
+	private volatile boolean locked;
 	@Nonnegative
 	private int localDepthSemaphore = 0;
 
-	public NetworkMonitor(final GridStorageCache cache, final StorageChannel chan)
+	@SuppressWarnings("unchecked")
+	public NetworkMonitor(final GridStorageCache cache, final IAEStackType<?> stackType)
 	{
 		this.myGridCache = cache;
-		this.myChannel = chan;
-		this.cachedList = (IItemList<T>) chan.createList();
+		this.myStackType = (IAEStackType<T>) stackType;
+		this.cachedList = this.myStackType.createList();
+	}
+
+	public void setLocked(final boolean locked)
+	{
+		this.locked = locked;
 	}
 
 	@Override
@@ -94,6 +104,9 @@ public class NetworkMonitor<T extends IAEStack<T>> implements IMEMonitor<T>
 	@Override
 	public T extractItems(final T request, final Actionable mode, final BaseActionSource src)
 	{
+		if (this.locked && !(src instanceof ReshuffleActionSource))
+			return null;
+
 		if (mode == Actionable.SIMULATE)
 			return this.getHandler().extractItems(request, mode, src);
 
@@ -114,9 +127,9 @@ public class NetworkMonitor<T extends IAEStack<T>> implements IMEMonitor<T>
 	}
 
 	@Override
-	public IItemList<T> getAvailableItems(final IItemList out)
+	public IItemList<T> getAvailableItems(final IItemList<T> out, final int iteration)
 	{
-		return this.getHandler().getAvailableItems(out);
+		return this.getHandler().getAvailableItems(out, iteration);
 	}
 
 	@Override
@@ -145,7 +158,7 @@ public class NetworkMonitor<T extends IAEStack<T>> implements IMEMonitor<T>
 		{
 			this.hasChanged = false;
 			this.cachedList.resetStatus();
-			return this.getAvailableItems(this.cachedList);
+			return this.getAvailableItems(this.cachedList, IterationCounter.fetchNewId());
 		}
 
 		return this.cachedList;
@@ -154,6 +167,9 @@ public class NetworkMonitor<T extends IAEStack<T>> implements IMEMonitor<T>
 	@Override
 	public T injectItems(final T input, final Actionable mode, final BaseActionSource src)
 	{
+		if (this.locked && !(src instanceof ReshuffleActionSource))
+			return input;
+
 		if (mode == Actionable.SIMULATE)
 			return this.getHandler().injectItems(input, mode, src);
 
@@ -189,15 +205,13 @@ public class NetworkMonitor<T extends IAEStack<T>> implements IMEMonitor<T>
 	@SuppressWarnings("unchecked")
 	private IMEInventoryHandler<T> getHandler()
 	{
-		switch (this.myChannel)
-		{
-			case ITEMS:
-				return (IMEInventoryHandler<T>) this.myGridCache.getItemInventoryHandler();
-			case FLUIDS:
-				return (IMEInventoryHandler<T>) this.myGridCache.getFluidInventoryHandler();
-			default:
-		}
-		return null;
+		return (IMEInventoryHandler<T>) this.myGridCache.getInventoryHandler(this.myStackType);
+	}
+
+	@Override
+	public IAEStackType<T> getStackType()
+	{
+		return this.myStackType;
 	}
 
 	private Iterator<Entry<IMEMonitorHandlerReceiver, Object>> getListeners()
@@ -302,12 +316,12 @@ public class NetworkMonitor<T extends IAEStack<T>> implements IMEMonitor<T>
 						{
 							if (storageList == null)
 								storageList = this.getStorageList();
-							boolean storageListDirty = iw.getHost().onStackChangeAdv(storageList, fullStack, difference, src, this.getChannel());
+							boolean storageListDirty = iw.getHost().onStackChangeAdv(storageList, fullStack, difference, src, this.myStackType);
 							if (storageListDirty)
 								storageList = null;
 						}
 						else
-							iw.getHost().onStackChange(this.getStorageList(), fullStack, difference, src, this.getChannel());
+iw.getHost().onStackChange(this.getStorageList(), fullStack, difference, src, this.myStackType);
 						// TODO gamerforEA code end
 					}
 
@@ -351,7 +365,7 @@ public class NetworkMonitor<T extends IAEStack<T>> implements IMEMonitor<T>
 		if (this.sendEvent)
 		{
 			this.sendEvent = false;
-			this.myGridCache.getGrid().postEvent(new MENetworkStorageEvent(this, this.myChannel));
+			this.myGridCache.getGrid().postEvent(new MENetworkStorageEvent(this, this.myStackType));
 		}
 	}
 

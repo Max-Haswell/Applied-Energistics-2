@@ -26,7 +26,10 @@ package appeng.api.networking.storage;
 import appeng.api.networking.security.BaseActionSource;
 import appeng.api.storage.StorageChannel;
 import appeng.api.storage.data.IAEStack;
+import appeng.api.storage.data.IAEStackType;
 import appeng.api.storage.data.IItemList;
+import appeng.util.item.AEFluidStackType;
+import appeng.util.item.AEItemStackType;
 
 public interface IStackWatcherHost
 {
@@ -65,6 +68,41 @@ public interface IStackWatcherHost
 	{
 		this.onStackChange(o, fullStack, diffStack, src, chan);
 		return true;
+	}
+
+	/**
+	 * Generic stack-type callback. Existing item/fluid implementations continue to receive the legacy channel callback;
+	 * hosts that understand additional stack types can override this overload.
+	 */
+	default void onStackChange(final IItemList o, final IAEStack fullStack, final IAEStack diffStack,
+			final BaseActionSource src, final IAEStackType<?> type)
+	{
+		final StorageChannel channel = legacyChannel(type);
+		if (channel != null)
+			this.onStackChange(o, fullStack, diffStack, src, channel);
+	}
+
+	/**
+	 * Generic stack-type callback with the storage-list optimization hook.
+	 */
+	default boolean onStackChangeAdv(final IItemList o, final IAEStack fullStack, final IAEStack diffStack,
+			final BaseActionSource src, final IAEStackType<?> type)
+	{
+		final StorageChannel channel = legacyChannel(type);
+		if (channel != null)
+			return this.onStackChangeAdv(o, fullStack, diffStack, src, channel);
+
+		this.onStackChange(o, fullStack, diffStack, src, type);
+		return true;
+	}
+
+	static StorageChannel legacyChannel(final IAEStackType<?> type)
+	{
+		if (type == AEItemStackType.ITEM_STACK_TYPE)
+			return StorageChannel.ITEMS;
+		if (type == AEFluidStackType.FLUID_STACK_TYPE)
+			return StorageChannel.FLUIDS;
+		return null;
 	}
 	// TODO gamerforEA code end
 }

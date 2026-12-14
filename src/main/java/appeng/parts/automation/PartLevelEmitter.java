@@ -712,7 +712,7 @@ public class PartLevelEmitter extends PartUpgradeable
 			{
 				final IAEItemStack what = this.config.getAEStackInSlot(0);
 				if (what != null)
-					craftingTracker.setEmitable(what);
+					craftingTracker.setEmitable(this, what);
 			}
 	}
 }

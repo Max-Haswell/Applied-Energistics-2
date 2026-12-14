@@ -18,7 +18,9 @@
 
 package appeng.me.cache;
 
-import appeng.api.AEApi;
+import static appeng.util.item.AEFluidStackType.FLUID_STACK_TYPE;
+import static appeng.util.item.AEItemStackType.ITEM_STACK_TYPE;
+
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridHost;
 import appeng.api.networking.IGridNode;
@@ -33,20 +35,25 @@ import appeng.api.networking.storage.IStackWatcher;
 import appeng.api.networking.storage.IStackWatcherHost;
 import appeng.api.networking.storage.IStorageGrid;
 import appeng.api.storage.*;
+import appeng.api.storage.data.AEStackTypeRegistry;
 import appeng.api.storage.data.IAEFluidStack;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
+import appeng.api.storage.data.IAEStackType;
 import appeng.api.storage.data.IItemList;
 import appeng.me.helpers.GenericInterestManager;
 import appeng.me.storage.ItemWatcher;
 import appeng.me.storage.NetworkInventoryHandler;
+import appeng.util.IterationCounter;
 import com.google.common.collect.HashMultimap;
 import com.google.common.collect.SetMultimap;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 
 public class GridStorageCache implements IStorageGrid
 {
@@ -56,22 +63,22 @@ public class GridStorageCache implements IStorageGrid
 	private final HashSet<ICellProvider> inactiveCellProviders = new HashSet<>();
 	private final SetMultimap<IAEStack, ItemWatcher> interests = HashMultimap.create();
 	private final GenericInterestManager<ItemWatcher> interestManager = new GenericInterestManager<>(this.interests);
-	private final NetworkMonitor<IAEItemStack> itemMonitor = new NetworkMonitor<>(this, StorageChannel.ITEMS);
-	private final NetworkMonitor<IAEFluidStack> fluidMonitor = new NetworkMonitor<>(this, StorageChannel.FLUIDS);
+	private final Map<IAEStackType<?>, NetworkMonitor<?>> monitors = new IdentityHashMap<>();
+	private final Map<IAEStackType<?>, NetworkInventoryHandler<?>> inventoryHandlers = new IdentityHashMap<>();
 	private final HashMap<IGridNode, IStackWatcher> watchers = new HashMap<>();
-	private NetworkInventoryHandler<IAEItemStack> myItemNetwork;
-	private NetworkInventoryHandler<IAEFluidStack> myFluidNetwork;
 
 	public GridStorageCache(final IGrid g)
 	{
 		this.myGrid = g;
+		for (final IAEStackType<?> type : AEStackTypeRegistry.getAllTypes())
+			this.monitors.put(type, new NetworkMonitor<>(this, type));
 	}
 
 	@Override
 	public void onUpdateTick()
 	{
-		this.itemMonitor.onTick();
-		this.fluidMonitor.onTick();
+		for (final NetworkMonitor<?> monitor : this.monitors.values())
+			monitor.onTick();
 	}
 
 	@Override
@@ -153,14 +160,10 @@ public class GridStorageCache implements IStorageGrid
 			if (cc instanceof IActionHost)
 				actionSrc = new MachineSource((IActionHost) cc);
 
-			for (final IMEInventoryHandler<IAEItemStack> h : cc.getCellArray(StorageChannel.ITEMS))
+			for (final IAEStackType<?> type : AEStackTypeRegistry.getAllTypes())
 			{
-				tracker.postChanges(StorageChannel.ITEMS, 1, h, actionSrc);
-			}
-
-			for (final IMEInventoryHandler<IAEFluidStack> h : cc.getCellArray(StorageChannel.FLUIDS))
-			{
-				tracker.postChanges(StorageChannel.FLUIDS, 1, h, actionSrc);
+				for (final IMEInventoryHandler<?> handler : cc.getCellArray(type))
+					tracker.postChanges(type, 1, handler, actionSrc);
 			}
 		}
 
@@ -178,24 +181,15 @@ public class GridStorageCache implements IStorageGrid
 			if (cc instanceof IActionHost)
 				actionSrc = new MachineSource((IActionHost) cc);
 
-			for (final IMEInventoryHandler<IAEItemStack> h : cc.getCellArray(StorageChannel.ITEMS))
+			for (final IAEStackType<?> type : AEStackTypeRegistry.getAllTypes())
 			{
-				// TODO gamerforEA code start
-				if (this.myItemNetwork != null)
-					this.myItemNetwork.removeNewStorage(h);
-				// TODO gamerforEA code end
-
-				tracker.postChanges(StorageChannel.ITEMS, -1, h, actionSrc);
-			}
-
-			for (final IMEInventoryHandler<IAEFluidStack> h : cc.getCellArray(StorageChannel.FLUIDS))
-			{
-				// TODO gamerforEA code start
-				if (this.myFluidNetwork != null)
-					this.myFluidNetwork.removeNewStorage(h);
-				// TODO gamerforEA code end
-
-				tracker.postChanges(StorageChannel.FLUIDS, -1, h, actionSrc);
+				for (final IMEInventoryHandler<?> handler : cc.getCellArray(type))
+				{
+					final NetworkInventoryHandler<?> network = this.inventoryHandlers.get(type);
+					if (network != null)
+						((NetworkInventoryHandler) network).removeNewStorage(handler);
+					tracker.postChanges(type, -1, handler, actionSrc);
+				}
 			}
 		}
 
@@ -205,102 +199,102 @@ public class GridStorageCache implements IStorageGrid
 	@MENetworkEventSubscribe
 	public void cellUpdate(final MENetworkCellArrayUpdate ev)
 	{
-		this.myItemNetwork = null;
-		this.myFluidNetwork = null;
-
-		final LinkedList<ICellProvider> ll = new LinkedList();
-		ll.addAll(this.inactiveCellProviders);
-		ll.addAll(this.activeCellProviders);
-
-		final CellChangeTracker tracker = new CellChangeTracker();
-
-		for (final ICellProvider cc : ll)
+		this.setMonitorsLocked(true);
+		try
 		{
-			boolean Active = true;
+			this.inventoryHandlers.clear();
 
-			if (cc instanceof IActionHost)
+			final LinkedList<ICellProvider> ll = new LinkedList();
+			ll.addAll(this.inactiveCellProviders);
+			ll.addAll(this.activeCellProviders);
+
+			final CellChangeTracker tracker = new CellChangeTracker();
+
+			for (final ICellProvider cc : ll)
 			{
-				final IGridNode node = ((IActionHost) cc).getActionableNode();
-				Active = node != null && node.isActive();
+				boolean active = true;
+
+				if (cc instanceof IActionHost)
+				{
+					final IGridNode node = ((IActionHost) cc).getActionableNode();
+					active = node != null && node.isActive();
+				}
+
+				if (active)
+					this.addCellProvider(cc, tracker);
+				else
+					this.removeCellProvider(cc, tracker);
 			}
 
-			if (Active)
-				this.addCellProvider(cc, tracker);
-			else
-				this.removeCellProvider(cc, tracker);
+			for (final NetworkMonitor<?> monitor : this.monitors.values())
+				monitor.forceUpdate();
+
+			tracker.applyChanges();
 		}
-
-		this.itemMonitor.forceUpdate();
-		this.fluidMonitor.forceUpdate();
-
-		tracker.applyChanges();
-	}
-
-	private void postChangesToNetwork(final StorageChannel chan, final int upOrDown, final IItemList availableItems, final BaseActionSource src)
-	{
-		switch (chan)
+		finally
 		{
-			case FLUIDS:
-				this.fluidMonitor.postChange(upOrDown > 0, availableItems, src);
-				break;
-			case ITEMS:
-				this.itemMonitor.postChange(upOrDown > 0, availableItems, src);
-				break;
-			default:
+			this.setMonitorsLocked(false);
 		}
 	}
 
-	IMEInventoryHandler<IAEItemStack> getItemInventoryHandler()
+	private void setMonitorsLocked(final boolean locked)
 	{
-		if (this.myItemNetwork == null)
-			this.buildNetworkStorage(StorageChannel.ITEMS);
-		return this.myItemNetwork;
+		for (final NetworkMonitor<?> monitor : this.monitors.values())
+			monitor.setLocked(locked);
 	}
 
-	private void buildNetworkStorage(final StorageChannel chan)
+	@SuppressWarnings({ "rawtypes", "unchecked" })
+	private void postChangesToNetwork(final IAEStackType<?> type, final int upOrDown,
+			final IItemList availableItems, final BaseActionSource src)
+	{
+		final NetworkMonitor monitor = this.monitors.get(type);
+		if (monitor != null)
+			monitor.postChange(upOrDown > 0, availableItems, src);
+	}
+
+	private void buildNetworkStorage(final IAEStackType<?> type)
 	{
 		final SecurityCache security = this.getGrid().getCache(ISecurityGrid.class);
+		final NetworkInventoryHandler<?> network = new NetworkInventoryHandler<>(type, security);
 
-		switch (chan)
+		for (final ICellProvider provider : this.activeCellProviders)
 		{
-			case FLUIDS:
-				this.myFluidNetwork = new NetworkInventoryHandler<>(StorageChannel.FLUIDS, security);
-				for (final ICellProvider cc : this.activeCellProviders)
-				{
-					for (final IMEInventoryHandler<IAEFluidStack> h : cc.getCellArray(chan))
-					{
-						this.myFluidNetwork.addNewStorage(h);
-					}
-				}
-				break;
-			case ITEMS:
-				this.myItemNetwork = new NetworkInventoryHandler<>(StorageChannel.ITEMS, security);
-				for (final ICellProvider cc : this.activeCellProviders)
-				{
-					for (final IMEInventoryHandler<IAEItemStack> h : cc.getCellArray(chan))
-					{
-						this.myItemNetwork.addNewStorage(h);
-					}
-				}
-				break;
-			default:
+			for (final IMEInventoryHandler<?> handler : provider.getCellArray(type))
+				((NetworkInventoryHandler) network).addNewStorage(handler);
 		}
+
+		this.inventoryHandlers.put(type, network);
 	}
 
-	IMEInventoryHandler<IAEFluidStack> getFluidInventoryHandler()
+	IMEInventoryHandler<?> getInventoryHandler(final IAEStackType<?> type)
 	{
-		if (this.myFluidNetwork == null)
-			this.buildNetworkStorage(StorageChannel.FLUIDS);
-		return this.myFluidNetwork;
+		NetworkInventoryHandler<?> network = this.inventoryHandlers.get(type);
+		if (network == null)
+		{
+			this.buildNetworkStorage(type);
+			network = this.inventoryHandlers.get(type);
+		}
+		return network;
 	}
 
 	@Override
-	public void postAlterationOfStoredItems(final StorageChannel chan, final Iterable<? extends IAEStack<?>> input, final BaseActionSource src)
+	public void postAlterationOfStoredItems(final StorageChannel chan, final Iterable<? extends IAEStack<?>> input,
+			final BaseActionSource src)
 	{
 		if (chan == StorageChannel.ITEMS)
-			this.itemMonitor.postChange(true, (Iterable<IAEItemStack>) input, src);
+			this.postAlterationOfStoredItems(ITEM_STACK_TYPE, input, src);
 		else if (chan == StorageChannel.FLUIDS)
-			this.fluidMonitor.postChange(true, (Iterable<IAEFluidStack>) input, src);
+			this.postAlterationOfStoredItems(FLUID_STACK_TYPE, input, src);
+	}
+
+	@Override
+	@SuppressWarnings({ "rawtypes", "unchecked" })
+	public void postAlterationOfStoredItems(final IAEStackType<?> type,
+			final Iterable<? extends IAEStack<?>> input, final BaseActionSource src)
+	{
+		final NetworkMonitor monitor = this.monitors.get(type);
+		if (monitor != null)
+			monitor.postChange(true, input, src);
 	}
 
 	@Override
@@ -318,15 +312,23 @@ public class GridStorageCache implements IStorageGrid
 	}
 
 	@Override
+	@SuppressWarnings("unchecked")
 	public IMEMonitor<IAEItemStack> getItemInventory()
 	{
-		return this.itemMonitor;
+		return (IMEMonitor<IAEItemStack>) this.monitors.get(ITEM_STACK_TYPE);
 	}
 
 	@Override
+	@SuppressWarnings("unchecked")
 	public IMEMonitor<IAEFluidStack> getFluidInventory()
 	{
-		return this.fluidMonitor;
+		return (IMEMonitor<IAEFluidStack>) this.monitors.get(FLUID_STACK_TYPE);
+	}
+
+	@Override
+	public IMEMonitor<?> getMEMonitor(final IAEStackType<?> type)
+	{
+		return this.monitors.get(type);
 	}
 
 	public GenericInterestManager<ItemWatcher> getInterestManager()
@@ -342,28 +344,24 @@ public class GridStorageCache implements IStorageGrid
 	private class CellChangeTrackerRecord
 	{
 
-		final StorageChannel channel;
+		final IAEStackType<?> type;
 		final int up_or_down;
 		final IItemList list;
 		final BaseActionSource src;
 
-		public CellChangeTrackerRecord(final StorageChannel channel, final int i, final IMEInventoryHandler<? extends IAEStack> h, final BaseActionSource actionSrc)
+		@SuppressWarnings({ "rawtypes", "unchecked" })
+		public CellChangeTrackerRecord(final IAEStackType<?> type, final int i,
+				final IMEInventoryHandler<? extends IAEStack> handler, final BaseActionSource actionSrc)
 		{
-			this.channel = channel;
+			this.type = type;
 			this.up_or_down = i;
 			this.src = actionSrc;
-
-			if (channel == StorageChannel.ITEMS)
-				this.list = ((IMEInventoryHandler<IAEItemStack>) h).getAvailableItems(AEApi.instance().storage().createItemList());
-			else if (channel == StorageChannel.FLUIDS)
-				this.list = ((IMEInventoryHandler<IAEFluidStack>) h).getAvailableItems(AEApi.instance().storage().createFluidList());
-			else
-				this.list = null;
+			this.list = handler.getAvailableItems((IItemList) type.createList(), IterationCounter.fetchNewId());
 		}
 
 		public void applyChanges()
 		{
-			GridStorageCache.this.postChangesToNetwork(this.channel, this.up_or_down, this.list, this.src);
+			GridStorageCache.this.postChangesToNetwork(this.type, this.up_or_down, this.list, this.src);
 		}
 	}
 
@@ -372,9 +370,10 @@ public class GridStorageCache implements IStorageGrid
 
 		final List<CellChangeTrackerRecord> data = new LinkedList<>();
 
-		public void postChanges(final StorageChannel channel, final int i, final IMEInventoryHandler<? extends IAEStack> h, final BaseActionSource actionSrc)
+		public void postChanges(final IAEStackType<?> type, final int i,
+				final IMEInventoryHandler<? extends IAEStack> handler, final BaseActionSource actionSrc)
 		{
-			this.data.add(new CellChangeTrackerRecord(channel, i, h, actionSrc));
+			this.data.add(new CellChangeTrackerRecord(type, i, handler, actionSrc));
 		}
 
 		public void applyChanges()

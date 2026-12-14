@@ -19,6 +19,8 @@
 package appeng.tile;
 
 import appeng.api.implementations.tiles.ISegmentedInventory;
+import appeng.api.storage.StorageName;
+import appeng.api.storage.data.IAEStack;
 import appeng.api.util.ICommonTile;
 import appeng.api.util.IConfigManager;
 import appeng.api.util.IConfigurableObject;
@@ -26,10 +28,13 @@ import appeng.api.util.IOrientable;
 import appeng.core.AELog;
 import appeng.core.features.IStackSrc;
 import appeng.helpers.ICustomNameObject;
+import appeng.helpers.IOreFilterable;
 import appeng.helpers.IPriorityHost;
 import appeng.tile.events.AETileEventHandler;
 import appeng.tile.events.TileEventType;
 import appeng.tile.inventory.AppEngInternalAEInventory;
+import appeng.tile.inventory.IAEStackInventory;
+import appeng.tile.inventory.IIAEStackInventory;
 import appeng.util.Platform;
 import appeng.util.SettingsFrom;
 import io.netty.buffer.ByteBuf;
@@ -43,6 +48,7 @@ import net.minecraft.network.Packet;
 import net.minecraft.network.play.server.S35PacketUpdateTileEntity;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
+import net.minecraftforge.common.util.Constants.NBT;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import javax.annotation.Nonnull;
@@ -395,7 +401,17 @@ public class AEBaseTile extends TileEntity implements IOrientable, ICommonTile, 
 	 */
 	public void uploadSettings(final SettingsFrom from, final NBTTagCompound compound)
 	{
-		if (compound != null && this instanceof IConfigurableObject)
+		if (compound == null)
+			return;
+
+		if (compound.hasKey("display", NBT.TAG_COMPOUND))
+		{
+			final NBTTagCompound display = compound.getCompoundTag("display");
+			if (display.hasKey("Name", NBT.TAG_STRING))
+				this.setCustomName(display.getString("Name"));
+		}
+
+		if (this instanceof IConfigurableObject)
 		{
 			final IConfigManager cm = ((IConfigurableObject) this).getConfigManager();
 			if (cm != null)
@@ -408,20 +424,42 @@ public class AEBaseTile extends TileEntity implements IOrientable, ICommonTile, 
 			pHost.setPriority(compound.getInteger("priority"));
 		}
 
-		if (this instanceof ISegmentedInventory)
+		if (this instanceof IIAEStackInventory)
 		{
-			final IInventory inv = ((ISegmentedInventory) this).getInventoryByName("config");
+			final IAEStackInventory inv = ((IIAEStackInventory) this).getAEInventoryByName(StorageName.CONFIG);
+			if (inv != null)
+			{
+				for (int slot = 0; slot < inv.getSizeInventory(); slot++)
+					inv.putAEStackInSlot(slot, null);
+				inv.readFromNBT(compound, StorageName.CONFIG.getName());
+				for (int slot = 0; slot < inv.getSizeInventory(); slot++)
+				{
+					final IAEStack<?> stack = inv.getAEStackInSlot(slot);
+					if (stack != null)
+					{
+						inv.putAEStackInSlot(slot, null);
+						inv.putAEStackInSlot(slot, stack);
+					}
+				}
+			}
+		}
+		else if (this instanceof ISegmentedInventory)
+		{
+			final IInventory inv = ((ISegmentedInventory) this).getInventoryByName(StorageName.CONFIG.getName());
 			if (inv instanceof AppEngInternalAEInventory)
 			{
 				final AppEngInternalAEInventory target = (AppEngInternalAEInventory) inv;
 				final AppEngInternalAEInventory tmp = new AppEngInternalAEInventory(null, target.getSizeInventory());
-				tmp.readFromNBT(compound, "config");
+				tmp.readFromNBT(compound, StorageName.CONFIG.getName());
 				for (int x = 0; x < tmp.getSizeInventory(); x++)
-				{
 					target.setInventorySlotContents(x, tmp.getStackInSlot(x));
-				}
 			}
 		}
+
+		if (this instanceof IOreFilterable && compound.hasKey("filter", NBT.TAG_STRING))
+			((IOreFilterable) this).setFilter(compound.getString("filter"));
+
+		this.saveChanges();
 	}
 
 	/**
@@ -489,11 +527,23 @@ public class AEBaseTile extends TileEntity implements IOrientable, ICommonTile, 
 			output.setInteger("priority", pHost.getPriority());
 		}
 
-		if (this instanceof ISegmentedInventory)
+		if (this instanceof IIAEStackInventory)
 		{
-			final IInventory inv = ((ISegmentedInventory) this).getInventoryByName("config");
+			final IAEStackInventory inv = ((IIAEStackInventory) this).getAEInventoryByName(StorageName.CONFIG);
+			if (inv != null)
+				inv.writeToNBT(output, StorageName.CONFIG.getName());
+		}
+		else if (this instanceof ISegmentedInventory)
+		{
+			final IInventory inv = ((ISegmentedInventory) this).getInventoryByName(StorageName.CONFIG.getName());
 			if (inv instanceof AppEngInternalAEInventory)
-				((AppEngInternalAEInventory) inv).writeToNBT(output, "config");
+				((AppEngInternalAEInventory) inv).writeToNBT(output, StorageName.CONFIG.getName());
+		}
+
+		if (this instanceof IOreFilterable)
+		{
+			final String filter = ((IOreFilterable) this).getFilter();
+			output.setString("filter", filter == null ? "" : filter);
 		}
 
 		return output.hasNoTags() ? null : output;

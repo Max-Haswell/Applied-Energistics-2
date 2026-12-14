@@ -18,6 +18,8 @@
 
 package appeng.parts.automation;
 
+import static appeng.util.item.AEItemStackType.ITEM_STACK_TYPE;
+
 import appeng.api.AEApi;
 import appeng.api.config.*;
 import appeng.api.networking.events.MENetworkCellArrayUpdate;
@@ -31,6 +33,7 @@ import appeng.api.storage.IMEInventory;
 import appeng.api.storage.IMEInventoryHandler;
 import appeng.api.storage.StorageChannel;
 import appeng.api.storage.data.IAEItemStack;
+import appeng.api.storage.data.IAEStackType;
 import appeng.api.storage.data.IItemList;
 import appeng.api.util.IConfigManager;
 import appeng.client.texture.CableBusTextures;
@@ -354,13 +357,13 @@ public class PartFormationPlane extends PartUpgradeable
 	}
 
 	@Override
-	public List<IMEInventoryHandler> getCellArray(final StorageChannel channel)
+	public List<IMEInventoryHandler> getCellArray(final IAEStackType<?> type)
 	{
-		if (this.getProxy().isActive() && channel == StorageChannel.ITEMS)
+		if (this.getProxy().isActive() && type == ITEM_STACK_TYPE)
 		{
-			final List<IMEInventoryHandler> Handler = new ArrayList<>(1);
-			Handler.add(this.myHandler);
-			return Handler;
+			final List<IMEInventoryHandler> handlers = new ArrayList<>(1);
+			handlers.add(this.myHandler);
+			return handlers;
 		}
 		return new ArrayList<>();
 	}

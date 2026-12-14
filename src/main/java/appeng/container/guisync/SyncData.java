@@ -20,10 +20,12 @@ import net.minecraft.inventory.ICrafting;
 import appeng.container.AEBaseContainer;
 import appeng.core.AELog;
 import appeng.core.sync.network.NetworkHandler;
-import appeng.core.sync.packets.PacketProgressBar;
+import appeng.core.sync.packets.PacketGuiDataSync;
 import appeng.core.sync.packets.PacketValueConfig;
 
 public class SyncData {
+
+    public static final int LONG_SYNC_MAGIC = 0x4145324C;
 
     private final AEBaseContainer source;
     private final Field[] indirections;
@@ -93,7 +95,11 @@ public class SyncData {
         } else if (this.field.getType().isEnum()) {
             o.sendProgressBarUpdate(this.source, this.channel, ((Enum) val).ordinal());
         } else if (val instanceof Long || val.getClass() == long.class) {
-            NetworkHandler.instance.sendTo(new PacketProgressBar(this.channel, (Long) val), (EntityPlayerMP) o);
+            NetworkHandler.instance.sendTo(new PacketGuiDataSync(buf -> {
+                buf.writeInt(LONG_SYNC_MAGIC);
+                buf.writeInt(this.channel);
+                buf.writeLong((Long) val);
+            }), (EntityPlayerMP) o);
         } else if (val instanceof Boolean || val.getClass() == boolean.class) {
             o.sendProgressBarUpdate(this.source, this.channel, ((Boolean) val) ? 1 : 0);
         } else {

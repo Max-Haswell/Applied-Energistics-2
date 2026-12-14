@@ -539,6 +539,12 @@ public class GridNode implements IGridNode, IPathItem
 	}
 
 	@Override
+	public void setAdHocChannels(final int channels)
+	{
+		this.usedChannels = channels;
+	}
+
+	@Override
 	public IPathItem getControllerRoute()
 	{
 		if (this.connections.isEmpty() || this.getFlags().contains(GridFlags.CANNOT_CARRY))
@@ -599,7 +605,6 @@ public class GridNode implements IGridNode, IPathItem
 		return this.subtreeAllowsCompressedChannels;
 	}
 
-	@Override
 	public boolean canSupportMoreChannels()
 	{
 		return this.getUsedChannels() < this.getMaxChannels();

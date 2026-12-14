@@ -18,8 +18,11 @@
 
 package appeng.parts.misc;
 
+import static appeng.util.item.AEItemStackType.ITEM_STACK_TYPE;
+
 import appeng.api.AEApi;
 import appeng.api.config.*;
+import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.events.MENetworkCellArrayUpdate;
 import appeng.api.networking.events.MENetworkChannelsChanged;
@@ -28,37 +31,46 @@ import appeng.api.networking.events.MENetworkPowerStatusChange;
 import appeng.api.networking.security.BaseActionSource;
 import appeng.api.networking.security.MachineSource;
 import appeng.api.networking.storage.IBaseMonitor;
-import appeng.api.networking.ticking.IGridTickable;
 import appeng.api.networking.ticking.ITickManager;
 import appeng.api.networking.ticking.TickRateModulation;
 import appeng.api.networking.ticking.TickingRequest;
 import appeng.api.parts.IPartCollisionHelper;
 import appeng.api.parts.IPartHost;
 import appeng.api.parts.IPartRenderHelper;
+import appeng.api.parts.IStorageBus;
+import appeng.api.parts.PartItemStack;
 import appeng.api.storage.*;
 import appeng.api.storage.data.IAEItemStack;
+import appeng.api.storage.data.IAEStack;
+import appeng.api.storage.data.IAEStackType;
 import appeng.api.storage.data.IItemList;
 import appeng.api.util.IConfigManager;
 import appeng.client.texture.CableBusTextures;
 import appeng.core.settings.TickRates;
 import appeng.core.stats.Achievements;
 import appeng.core.sync.GuiBridge;
+import appeng.hooks.TickHandler;
 import appeng.helpers.IInterfaceHost;
-import appeng.helpers.IPriorityHost;
 import appeng.helpers.Reflected;
 import appeng.integration.IntegrationType;
 import appeng.me.GridAccessException;
 import appeng.me.storage.MEInventoryHandler;
-import appeng.me.storage.MEMonitorIInventory;
+import appeng.me.storage.MEMonitorPassThrough;
+import appeng.me.storage.MEPassThrough;
+import appeng.me.storage.StorageBusInventoryHandler;
 import appeng.parts.automation.PartUpgradeable;
 import appeng.tile.inventory.AppEngInternalAEInventory;
+import appeng.tile.inventory.IAEStackInventory;
 import appeng.tile.inventory.InvOperation;
 import appeng.transformer.annotations.Integration.Interface;
 import appeng.transformer.annotations.Integration.Method;
+import appeng.util.IterationCounter;
 import appeng.util.Platform;
 import appeng.util.prioitylist.FuzzyPriorityList;
+import appeng.util.prioitylist.OreFilteredList;
 import appeng.util.prioitylist.PrecisePriorityList;
-import buildcraft.api.transport.IPipeConnection;
+import appeng.util.target.TileTarget;
+import appeng.util.target.TileTargetCache;
 import buildcraft.api.transport.IPipeTile.PipeType;
 import com.gamerforea.ae.BusUtils;
 import cpw.mods.fml.relauncher.Side;
@@ -77,28 +89,103 @@ import java.util.Collections;
 import java.util.List;
 
 @Interface(iname = IntegrationType.BuildCraftTransport, iface = "buildcraft.api.transport.IPipeConnection")
-public class PartStorageBus extends PartUpgradeable
-		implements IGridTickable, ICellContainer, IMEMonitorHandlerReceiver<IAEItemStack>, IPipeConnection,
-		IPriorityHost
+public class PartStorageBus extends PartUpgradeable implements IStorageBus
 {
 	private final BaseActionSource mySrc;
 	private final AppEngInternalAEInventory Config = new AppEngInternalAEInventory(this, 63);
+	private final IAEStackInventory stackConfig = new IAEStackInventory(this, 63, StorageName.CONFIG)
+	{
+		@Override
+		public void putAEStackInSlot(final int slot, final IAEStack<?> stack)
+		{
+			if (!PartStorageBus.this.isValidConfiguredStack(stack))
+				return;
+
+			super.putAEStackInSlot(slot, stack);
+			if (PartStorageBus.this.getStackType() == ITEM_STACK_TYPE)
+			{
+				PartStorageBus.this.syncingLegacyConfig = true;
+				try
+				{
+					PartStorageBus.this.Config.setInventorySlotContents(slot,
+							stack instanceof IAEItemStack ? ((IAEItemStack) stack).getItemStack() : null);
+				}
+				finally
+				{
+					PartStorageBus.this.syncingLegacyConfig = false;
+				}
+			}
+			PartStorageBus.this.resetCache(true);
+		}
+	};
 	private int priority = 0;
 	private boolean cached = false;
-	private MEMonitorIInventory monitor = null;
-	private MEInventoryHandler handler = null;
+	private boolean needSyncGUI;
+	private boolean syncingLegacyConfig;
+	private IStorageBusMonitor<?> monitor = null;
+	private StorageBusInventoryHandler handler = null;
+	private final TileTargetCache targetCache = new TileTargetCache();
 	private int handlerHash = 0;
 	private boolean wasActive = false;
 	private byte resetCacheLogic = 0;
+	private boolean pendingDelayedCacheReset;
+	private String oreFilterString = "";
 
 	@Reflected
 	public PartStorageBus(final ItemStack is)
 	{
 		super(is);
 		this.getConfigManager().registerSetting(Settings.ACCESS, AccessRestriction.READ_WRITE);
+		this.getConfigManager().registerSetting(Settings.RESHUFFLE_ACCESS, AccessRestriction.READ_WRITE);
+		this.getConfigManager().registerSetting(Settings.EXTRACTION_MODE, ExtractionMode.LOOSE);
 		this.getConfigManager().registerSetting(Settings.FUZZY_MODE, FuzzyMode.IGNORE_ALL);
 		this.getConfigManager().registerSetting(Settings.STORAGE_FILTER, StorageFilter.EXTRACTABLE_ONLY);
+		this.getConfigManager().registerSetting(Settings.STICKY_MODE, YesNo.NO);
 		this.mySrc = new MachineSource(this);
+
+		if (is.hasTagCompound())
+		{
+			final NBTTagCompound tag = is.getTagCompound();
+			if (tag.hasKey("priority"))
+				this.priority = tag.getInteger("priority");
+			this.stackConfig.readFromNBT(tag, "config");
+			if (tag.hasKey("filter"))
+				this.oreFilterString = tag.getString("filter");
+			if (tag.hasKey("configManager"))
+				this.getConfigManager().readFromNBT(tag.getCompoundTag("configManager"));
+
+			final String customName = is.hasDisplayName() ? is.getDisplayName() : null;
+			this.is.setTagCompound(null);
+			if (customName != null)
+				this.setCustomName(customName);
+		}
+	}
+
+	@Override
+	public ItemStack getItemStack(final PartItemStack type)
+	{
+		if (type == PartItemStack.Wrench)
+		{
+			final NBTTagCompound tag = new NBTTagCompound();
+			if (!this.stackConfig.isEmpty())
+				this.stackConfig.writeToNBT(tag, "config");
+			if (this.priority != 0)
+				tag.setInteger("priority", this.priority);
+			if (!this.oreFilterString.isEmpty())
+				tag.setString("filter", this.oreFilterString);
+
+			final NBTTagCompound configManagerTag = new NBTTagCompound();
+			this.getConfigManager().writeToNBT(configManagerTag);
+			tag.setTag("configManager", configManagerTag);
+
+			final ItemStack copy = this.is.copy();
+			copy.setTagCompound(tag);
+			if (this.hasCustomName())
+				copy.setStackDisplayName(this.getCustomName());
+			return copy;
+		}
+
+		return super.getItemStack(type);
 	}
 
 	@Override
@@ -150,14 +237,20 @@ public class PartStorageBus extends PartUpgradeable
 	{
 		super.onChangeInventory(inv, slot, mc, removedStack, newStack);
 
-		if (inv == this.Config)
-			this.resetCache(true);
+		if (inv == this.Config && !this.syncingLegacyConfig)
+		{
+			if (this.getStackType() == ITEM_STACK_TYPE && slot >= 0 && slot < this.Config.getSizeInventory())
+				this.stackConfig.putAEStackInSlot(slot, this.Config.getAEStackInSlot(slot));
+			else
+				this.resetCache(true);
+		}
 	}
 
 	@Override
 	public void upgradesChanged()
 	{
 		super.upgradesChanged();
+		this.needSyncGUI = true;
 		this.resetCache(true);
 	}
 
@@ -165,16 +258,50 @@ public class PartStorageBus extends PartUpgradeable
 	public void readFromNBT(final NBTTagCompound data)
 	{
 		super.readFromNBT(data);
-		this.Config.readFromNBT(data, "config");
-		this.priority = data.getInteger("priority");
+		this.stackConfig.readFromNBT(data, "config");
+		if (this.getStackType() == ITEM_STACK_TYPE)
+		{
+			this.Config.readFromNBT(data, "config");
+			for (int slot = 0; slot < this.Config.getSizeInventory(); slot++)
+			{
+				IAEStack<?> stack = this.stackConfig.getAEStackInSlot(slot);
+				if (!this.isValidConfiguredStack(stack))
+				{
+					this.stackConfig.putAEStackInSlot(slot, null);
+					stack = null;
+				}
+
+				if (stack == null && this.Config.getAEStackInSlot(slot) != null)
+				{
+					stack = this.Config.getAEStackInSlot(slot);
+					this.stackConfig.putAEStackInSlot(slot, stack);
+				}
+
+				this.syncingLegacyConfig = true;
+				try
+				{
+					this.Config.setInventorySlotContents(slot,
+							stack instanceof IAEItemStack ? ((IAEItemStack) stack).getItemStack() : null);
+				}
+				finally
+				{
+					this.syncingLegacyConfig = false;
+				}
+			}
+		}
+		if (data.hasKey("priority"))
+			this.priority = data.getInteger("priority");
+		if (data.hasKey("filter"))
+			this.oreFilterString = data.getString("filter");
 	}
 
 	@Override
 	public void writeToNBT(final NBTTagCompound data)
 	{
 		super.writeToNBT(data);
-		this.Config.writeToNBT(data, "config");
+		this.stackConfig.writeToNBT(data, "config");
 		data.setInteger("priority", this.priority);
+		data.setString("filter", this.oreFilterString);
 	}
 
 	@Override
@@ -193,7 +320,7 @@ public class PartStorageBus extends PartUpgradeable
 
 		if (fullReset)
 			this.resetCacheLogic = 2;
-		else
+		else if (this.resetCacheLogic == 0)
 			this.resetCacheLogic = 1;
 
 		try
@@ -213,12 +340,13 @@ public class PartStorageBus extends PartUpgradeable
 	}
 
 	@Override
-	public void postChange(final IBaseMonitor<IAEItemStack> monitor, final Iterable<IAEItemStack> change, final BaseActionSource source)
+	public void postChange(final IBaseMonitor<IAEStack<?>> monitor, final Iterable<IAEStack<?>> change,
+			final BaseActionSource source)
 	{
 		try
 		{
 			if (this.getProxy().isActive())
-				this.getProxy().getStorage().postAlterationOfStoredItems(StorageChannel.ITEMS, change, this.mySrc);
+				this.getProxy().getStorage().postAlterationOfStoredItems(this.getStackType(), change, this.mySrc);
 		}
 		catch (final GridAccessException e)
 		{
@@ -285,7 +413,40 @@ public class PartStorageBus extends PartUpgradeable
 	@Override
 	public void onNeighborChanged()
 	{
+		this.targetCache.markStale();
 		this.resetCache(false);
+	}
+
+	private void scheduleDelayedCacheReset()
+	{
+		if (this.pendingDelayedCacheReset)
+			return;
+
+		final IPartHost host = this.getHost();
+		if (host == null)
+			return;
+
+		final TileEntity self = host.getTile();
+		if (self == null)
+			return;
+
+		final World world = self.getWorldObj();
+		if (world == null || world.isRemote)
+			return;
+
+		this.pendingDelayedCacheReset = true;
+		TickHandler.INSTANCE.addCallable(world, ignored -> {
+			try
+			{
+				if (this.getProxy().getNode() != null)
+					this.resetCache(true);
+			}
+			finally
+			{
+				this.pendingDelayedCacheReset = false;
+			}
+			return Boolean.TRUE;
+		});
 	}
 
 	@Override
@@ -312,19 +473,34 @@ public class PartStorageBus extends PartUpgradeable
 	@Override
 	public TickingRequest getTickingRequest(final IGridNode node)
 	{
-		return new TickingRequest(TickRates.StorageBus.getMin(), TickRates.StorageBus.getMax(), this.monitor == null, true);
+		return new TickingRequest(TickRates.StorageBus.getMin(), TickRates.StorageBus.getMax(), this.canSleep(), true);
+	}
+
+	private boolean canSleep()
+	{
+		return this.monitor == null && this.handler == null && !this.targetCache.isWaitingForChunk();
 	}
 
 	@Override
 	public TickRateModulation tickingRequest(final IGridNode node, final int ticksSinceLastCall)
 	{
+		if (this.hasTargetChanged())
+			this.resetCacheLogic = 2;
 		if (this.resetCacheLogic != 0)
 			this.resetCache();
 
 		if (this.monitor != null)
 			return this.monitor.onTick();
 
-		return TickRateModulation.SLEEP;
+		return this.canSleep() ? TickRateModulation.SLEEP : TickRateModulation.SLOWER;
+	}
+
+	private boolean hasTargetChanged()
+	{
+		if (!this.targetCache.isCurrent() || this.handler != null && !this.handler.isValid())
+			return true;
+		return this.handler == null && this.targetCache.isWaitingForChunk()
+				&& this.targetCache.get(this.getHost().getTile(), this.getSide()) != null;
 	}
 
 	private void resetCache()
@@ -332,121 +508,239 @@ public class PartStorageBus extends PartUpgradeable
 		final boolean fullReset = this.resetCacheLogic == 2;
 		this.resetCacheLogic = 0;
 
-		final IMEInventory<IAEItemStack> in = this.getInternalHandler();
-		IItemList<IAEItemStack> before = AEApi.instance().storage().createItemList();
-		if (in != null)
-			before = in.getAvailableItems(before);
+		final StorageBusInventoryHandler previousHandler = this.handler;
+		final int previousHandlerHash = this.handlerHash;
+		IItemList before = this.getStackType().createList();
+		if (previousHandler != null)
+			before = previousHandler.getItemsForRemoval(before, IterationCounter.fetchNewId());
 
 		this.cached = false;
 		if (fullReset)
 			this.handlerHash = 0;
 
-		final IMEInventory<IAEItemStack> out = this.getInternalHandler();
+		final IMEInventoryHandler<?> out = this.getInternalHandler();
+		if (!fullReset && out == null && this.handlerHash != 0 && this.handlerHash != previousHandlerHash)
+			this.scheduleDelayedCacheReset();
+		if (this.handler != previousHandler || this.handlerHash != previousHandlerHash)
+		{
+			try
+			{
+				this.getProxy().getGrid().postEvent(new MENetworkCellArrayUpdate());
+			}
+			catch (final GridAccessException ignored)
+			{
+			}
+		}
 
 		if (this.monitor != null)
 			this.monitor.onTick();
 
-		IItemList<IAEItemStack> after = AEApi.instance().storage().createItemList();
+		IItemList after = this.getStackType().createList();
 		if (out != null)
-			after = out.getAvailableItems(after);
+			after = out.getAvailableItems(after, IterationCounter.fetchNewId());
 
 		Platform.postListChanges(before, after, this, this.mySrc);
 	}
 
 	// TODO gamerforEA code start
 	private TileEntity prevTargetTileEntity;
-
-	private TileEntity getTileEntity(TileEntity self, int x, int y, int z)
-	{
-		World world = self.getWorldObj();
-		return world.blockExists(x, y, z) ? world.getTileEntity(x, y, z) : null;
-	}
 	// TODO gamerforEA code end
 
-	public MEInventoryHandler getInternalHandler()
+	protected boolean isValidConfiguredStack(final IAEStack<?> stack)
+	{
+		return stack == null || stack.getStackType() == this.getStackType();
+	}
+
+	@Override
+	public IAEStackType<?> getStackType()
+	{
+		return ITEM_STACK_TYPE;
+	}
+
+	public IGrid getConnectedGrid()
+	{
+		try
+		{
+			final IGrid currentGrid = this.getProxy().getGrid();
+			final MEInventoryHandler<?> internalHandler = this.getInternalHandler();
+			if (internalHandler != null && internalHandler.getInternal() instanceof MEPassThrough)
+			{
+				final IGrid passThroughGrid = ((MEPassThrough) internalHandler.getInternal()).getGrid();
+				if (passThroughGrid != null && !currentGrid.equals(passThroughGrid))
+					return passThroughGrid;
+			}
+		}
+		catch (final GridAccessException ignored)
+		{
+		}
+
+		return null;
+	}
+
+	private void detachListener()
+	{
+		if (this.handler != null && this.handler.getInventory() instanceof IMEMonitor)
+			((IMEMonitor) this.handler.getInventory()).removeListener(this);
+	}
+
+	@Override
+	public void removeFromWorld()
+	{
+		super.removeFromWorld();
+		this.detachListener();
+		if (this.handler != null)
+			this.handler.invalidate();
+		this.handler = null;
+		this.monitor = null;
+		this.cached = false;
+		this.handlerHash = 0;
+	}
+
+	@Override
+	public MEInventoryHandler<?> getInternalHandler()
 	{
 		if (this.cached)
+		{
+			if ((!this.targetCache.isCurrent() || this.handler != null && !this.handler.isValid())
+					&& this.resetCacheLogic != 2)
+				this.resetCache(true);
 			return this.handler;
+		}
 
-		final boolean wasSleeping = this.monitor == null;
+		final boolean wasSleeping = this.canSleep();
 
 		this.cached = true;
 		final TileEntity self = this.getHost().getTile();
 
-		// TODO gamerforEA code replace, old code:
-		// TileEntity target = self.getWorldObj().getTileEntity(self.xCoord + this.getSide().offsetX, self.yCoord + this.getSide().offsetY, self.zCoord + this.getSide().offsetZ);
-		TileEntity target = this.getTileEntity(self, self.xCoord + this.getSide().offsetX, self.yCoord + this.getSide().offsetY, self.zCoord + this.getSide().offsetZ);
+		// Resolve the adjacent tile only from an already-loaded chunk.
+		TileTarget targetReference = this.targetCache.get(self, this.getSide());
+		TileEntity target = targetReference == null ? null : targetReference.tile();
 		if (target != null && !BusUtils.checkBusCanInteract(self, target, true))
+		{
 			target = null;
-		// TODO gamerforEA code end
+			targetReference = null;
+		}
 
 		final int newHandlerHash = Platform.generateTileHash(target);
 
 		// TODO gamerforEA add condition [1]
-		if (this.prevTargetTileEntity == target && this.handlerHash == newHandlerHash && this.handlerHash != 0)
+		if (this.prevTargetTileEntity == target && this.handlerHash == newHandlerHash && this.handlerHash != 0
+				&& this.handler != null && this.handler.getTarget() == targetReference && this.handler.isValid())
 			return this.handler;
 
 		// TODO gamerforEA code start
 		this.prevTargetTileEntity = target;
 		// TODO gamerforEA code end
 
+		this.detachListener();
+		if (this.handler != null)
+			this.handler.invalidate();
 		this.handlerHash = newHandlerHash;
 		this.handler = null;
 		this.monitor = null;
 		if (target != null)
 		{
-			final IExternalStorageHandler esh = AEApi.instance().registries().externalStorage().getHandler(target, this.getSide().getOpposite(), StorageChannel.ITEMS, this.mySrc);
+			final IExternalStorageHandler esh = AEApi.instance().registries().externalStorage()
+					.getHandler(target, this.getSide().getOpposite(), this.getStackType(), this.mySrc);
 			if (esh != null)
 			{
-				final IMEInventory inv = esh.getInventory(target, this.getSide().getOpposite(), StorageChannel.ITEMS, this.mySrc);
+				final IMEInventory inv = esh.getInventory(
+						target,
+						this.getSide().getOpposite(),
+						this.getStackType(),
+						this.mySrc);
 
-				if (inv instanceof MEMonitorIInventory)
+				if (inv instanceof IStorageBusMonitor)
 				{
-					final MEMonitorIInventory h = (MEMonitorIInventory) inv;
+					final IStorageBusMonitor h = (IStorageBusMonitor) inv;
 					h.setMode((StorageFilter) this.getConfigManager().getSetting(Settings.STORAGE_FILTER));
 					h.setActionSource(new MachineSource(this));
+					this.monitor = h;
 				}
-
-				if (inv instanceof MEMonitorIInventory)
-					this.monitor = (MEMonitorIInventory) inv;
+				else if (inv instanceof MEMonitorPassThrough)
+				{
+					((MEMonitorPassThrough) inv)
+							.setMode((StorageFilter) this.getConfigManager().getSetting(Settings.STORAGE_FILTER));
+				}
 
 				if (inv != null)
 				{
 					this.checkInterfaceVsStorageBus(target, this.getSide().getOpposite());
+						this.handler = new StorageBusInventoryHandler(
+								inv,
+								this.getStackType(),
+								this::getReshuffleAccess,
+								targetReference);
 
-						this.handler = new MEInventoryHandler(inv, inv.getStackType());
-
-					this.handler.setBaseAccess((AccessRestriction) this.getConfigManager().getSetting(Settings.ACCESS));
-					this.handler.setWhitelist(this.getInstalledUpgrades(Upgrades.INVERTER) > 0 ? IncludeExclude.BLACKLIST : IncludeExclude.WHITELIST);
+					final AccessRestriction currentAccess =
+							(AccessRestriction) this.getConfigManager().getSetting(Settings.ACCESS);
+					this.handler.setBaseAccess(currentAccess);
+					this.handler.setWhitelist(this.getInstalledUpgrades(Upgrades.INVERTER) > 0
+							? IncludeExclude.BLACKLIST
+							: IncludeExclude.WHITELIST);
 					this.handler.setPriority(this.priority);
 
-					final IItemList<IAEItemStack> priorityList = AEApi.instance().storage().createItemList();
+					boolean extractRights = currentAccess == AccessRestriction.READ;
+					final ExtractionMode extractionMode =
+							(ExtractionMode) this.getConfigManager().getSetting(Settings.EXTRACTION_MODE);
+					if (extractionMode == ExtractionMode.STRICT)
+						extractRights |= currentAccess == AccessRestriction.READ_WRITE;
+					this.handler.setIsExtractFilterActive(extractRights);
 
-					final int slotsToUse = 18 + this.getInstalledUpgrades(Upgrades.CAPACITY) * 9;
-					for (int x = 0; x < this.Config.getSizeInventory() && x < slotsToUse; x++)
+					if (this.getInstalledUpgrades(Upgrades.STICKY) > 0)
+						this.handler.setSticky(true);
+
+					if (this.getStackType() == ITEM_STACK_TYPE
+							&& this.getInstalledUpgrades(Upgrades.ORE_FILTER) > 0)
 					{
-						final IAEItemStack is = this.Config.getAEStackInSlot(x);
-						if (is != null)
-							priorityList.add(is);
+						final OreFilteredList partitionList = new OreFilteredList(this.oreFilterString);
+						this.handler.setPartitionList(partitionList);
+						this.handler.setExtractPartitionList(partitionList);
 					}
-
-					if (this.getInstalledUpgrades(Upgrades.FUZZY) > 0)
-						this.handler.setPartitionList(new FuzzyPriorityList(priorityList, (FuzzyMode) this.getConfigManager().getSetting(Settings.FUZZY_MODE)));
 					else
-						this.handler.setPartitionList(new PrecisePriorityList(priorityList));
+					{
+						final IItemList priorityList = this.getStackType().createList();
+						final int slotsToUse = 18 + this.getInstalledUpgrades(Upgrades.CAPACITY) * 9;
+						for (int x = 0; x < this.stackConfig.getSizeInventory() && x < slotsToUse; x++)
+						{
+							final IAEStack<?> stack = this.stackConfig.getAEStackInSlot(x);
+							if (stack != null)
+								priorityList.add(stack);
+						}
+
+						if (this.getStackType() == ITEM_STACK_TYPE
+								&& this.getInstalledUpgrades(Upgrades.FUZZY) > 0)
+						{
+							final FuzzyPriorityList partitionList = new FuzzyPriorityList(
+									priorityList,
+									(FuzzyMode) this.getConfigManager().getSetting(Settings.FUZZY_MODE));
+							this.handler.setPartitionList(partitionList);
+							this.handler.setExtractPartitionList(partitionList);
+						}
+						else
+						{
+							final PrecisePriorityList partitionList = new PrecisePriorityList(priorityList);
+							this.handler.setPartitionList(partitionList);
+							this.handler.setExtractPartitionList(partitionList);
+						}
+					}
 
 					if (inv instanceof IMEMonitor)
 						((IBaseMonitor) inv).addListener(this, this.handler);
 				}
+
 			}
 		}
 
+		if (target != null && this.handler == null)
+			this.scheduleDelayedCacheReset();
+
 		// update sleep state...
-		if (wasSleeping != (this.monitor == null))
+		if (wasSleeping != this.canSleep())
 			try
 			{
 				final ITickManager tm = this.getProxy().getTick();
-				if (this.monitor == null)
+				if (this.canSleep())
 					tm.sleepDevice(this.getProxy().getNode());
 				else
 					tm.wakeDevice(this.getProxy().getNode());
@@ -455,16 +749,6 @@ public class PartStorageBus extends PartUpgradeable
 			{
 				// :(
 			}
-
-		try
-		{
-			// force grid to update handlers...
-			this.getProxy().getGrid().postEvent(new MENetworkCellArrayUpdate());
-		}
-		catch (final GridAccessException e)
-		{
-			// :3
-		}
 
 		return this.handler;
 	}
@@ -489,9 +773,9 @@ public class PartStorageBus extends PartUpgradeable
 	}
 
 	@Override
-	public List<IMEInventoryHandler> getCellArray(final StorageChannel channel)
+	public List<IMEInventoryHandler> getCellArray(final IAEStackType<?> type)
 	{
-		if (channel == StorageChannel.ITEMS)
+		if (type == this.getStackType())
 		{
 			final IMEInventoryHandler out = this.getProxy().isActive() ? this.getInternalHandler() : null;
 			if (out != null)
@@ -517,6 +801,64 @@ public class PartStorageBus extends PartUpgradeable
 	@Override
 	public void blinkCell(final int slot)
 	{
+	}
+
+	@Override
+	public boolean needSyncGUI()
+	{
+		return this.needSyncGUI;
+	}
+
+	@Override
+	public void setNeedSyncGUI(final boolean needSyncGUI)
+	{
+		this.needSyncGUI = needSyncGUI;
+	}
+
+	@Override
+	public void saveAEStackInv()
+	{
+		this.saveChanges();
+	}
+
+	@Override
+	public IAEStackInventory getAEInventoryByName(final StorageName name)
+	{
+		if (name == StorageName.CONFIG)
+			return this.stackConfig;
+		return null;
+	}
+
+	@Override
+	public AccessRestriction getReshuffleAccess()
+	{
+		return (AccessRestriction) this.getConfigManager().getSetting(Settings.RESHUFFLE_ACCESS);
+	}
+
+	@Override
+	public String getFilter()
+	{
+		return this.oreFilterString;
+	}
+
+	@Override
+	public void setFilter(final String filter)
+	{
+		this.oreFilterString = filter == null ? "" : filter;
+		this.resetCache(true);
+		this.getHost().markForSave();
+	}
+
+	@Override
+	public ItemStack getPrimaryGuiIcon()
+	{
+		return this.getItemStack();
+	}
+
+	@Override
+	public String getPartName()
+	{
+		return this.getItemStack().getDisplayName();
 	}
 
 	@Override

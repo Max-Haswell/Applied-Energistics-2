@@ -35,7 +35,6 @@ import appeng.api.networking.storage.IStorageGrid;
 import appeng.api.storage.IMEInventory;
 import appeng.api.storage.IMEMonitor;
 import appeng.api.storage.IMEMonitorHandlerReceiver;
-import appeng.api.storage.StorageChannel;
 import appeng.api.storage.data.*;
 import appeng.api.util.AEColor;
 import appeng.api.util.DimensionalCoord;
@@ -53,6 +52,8 @@ import appeng.integration.IntegrationType;
 import appeng.me.GridAccessException;
 import appeng.me.GridNode;
 import appeng.me.helpers.AENetworkProxy;
+import appeng.util.IterationCounter;
+import appeng.util.item.AEFluidStack;
 import appeng.util.item.AEItemStack;
 import appeng.util.item.AESharedNBT;
 import appeng.util.item.OreHelper;
@@ -95,12 +96,16 @@ import net.minecraft.util.*;
 import net.minecraft.world.World;
 import net.minecraft.world.WorldServer;
 import net.minecraft.world.chunk.Chunk;
+import net.minecraft.world.chunk.IChunkProvider;
+import net.minecraftforge.common.util.Constants.NBT;
 import net.minecraftforge.common.util.FakePlayerFactory;
+import io.netty.buffer.ByteBuf;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.oredict.OreDictionary;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.security.InvalidParameterException;
@@ -691,6 +696,306 @@ public class Platform
 	public static int getRandomInt()
 	{
 		return Math.abs(RANDOM_GENERATOR.nextInt());
+	}
+
+	public static void writeStackByte(final IAEStack<?> stack, final ByteBuf buffer)
+	{
+		try
+		{
+			IAEStack.writeToPacketGeneric(buffer, stack);
+		}
+		catch (final RuntimeException | IOException e)
+		{
+			throw new RuntimeException(e);
+		}
+	}
+
+	public static IAEStack<?> readStackByte(final ByteBuf buffer)
+	{
+		try
+		{
+			return IAEStack.fromPacketGeneric(buffer);
+		}
+		catch (final RuntimeException | IOException e)
+		{
+			throw new RuntimeException(e);
+		}
+	}
+
+	public static NBTTagCompound writeStackNBT(final IAEStack<?> stack, final NBTTagCompound tag)
+	{
+		return writeStackNBT(stack, tag, true);
+	}
+
+	public static NBTTagCompound writeStackNBT(final IAEStack<?> stack, final NBTTagCompound tag,
+			final boolean modernFormat)
+	{
+		if (stack == null)
+			return tag;
+
+		if (modernFormat)
+		{
+			stack.writeToNBTGeneric(tag);
+		}
+		else if (stack instanceof IAEItemStack)
+		{
+			stack.writeToNBT(tag);
+		}
+		else if (stack instanceof IAEFluidStack)
+		{
+			final IAEItemStack legacyStack = stackConvert(stack);
+			if (legacyStack == null)
+				throw new UnsupportedOperationException("Fluid stacks require FluidCraft Rework for legacy NBT format");
+			legacyStack.writeToNBT(tag);
+		}
+		else
+		{
+			throw new UnsupportedOperationException("Can't serialize a stack of type " + stack.getClass());
+		}
+
+		return tag;
+	}
+
+	public static NBTTagList writeAEStackListNBT(final IItemList<?> stacks)
+	{
+		return writeAEStackListNBT(stacks, new NBTTagList());
+	}
+
+	public static NBTTagList writeAEStackListNBT(final IItemList<?> stacks, final NBTTagList output)
+	{
+		for (final IAEStack<?> stack : stacks)
+		{
+			final NBTTagCompound tag = new NBTTagCompound();
+			writeStackNBT(stack, tag, true);
+			output.appendTag(tag);
+		}
+		return output;
+	}
+
+	public static IAEStack<?> readStackNBT(final NBTTagCompound tag)
+	{
+		return readStackNBT(tag, false);
+	}
+
+	public static IAEStack<?> readStackNBT(final NBTTagCompound tag, final boolean convert)
+	{
+		if (tag == null)
+			return null;
+
+		if (tag.hasKey("StackType", NBT.TAG_BYTE))
+		{
+			final byte legacyType = tag.getByte("StackType");
+			if (legacyType == 0)
+			{
+				final IAEItemStack item = AEItemStack.loadItemStackFromNBT(tag);
+				return convert ? convertStack(item) : item;
+			}
+			if (legacyType == 1)
+				return AEItemStack.loadItemStackFromNBT(tag);
+			if (legacyType == 2)
+				return AEFluidStack.loadFluidStackFromNBT(tag);
+			throw new UnsupportedOperationException("Unknown stack type " + legacyType);
+		}
+
+		final String stackType = tag.getString("StackType");
+		if (stackType == null || stackType.isEmpty())
+		{
+			final IAEItemStack item = AEItemStack.loadItemStackFromNBT(tag);
+			return convert ? convertStack(item) : item;
+		}
+
+		return IAEStack.fromNBTGeneric(tag);
+	}
+
+	public static IItemList<IAEStack<?>> readAEStackListNBT(final NBTTagList tag)
+	{
+		return readAEStackListNBT(null, tag, false);
+	}
+
+	public static IItemList<IAEStack<?>> readAEStackListNBT(final NBTTagList tag, final boolean convert)
+	{
+		return readAEStackListNBT(null, tag, convert);
+	}
+
+	public static IItemList<IAEStack<?>> readAEStackListNBT(final IItemList<IAEStack<?>> output,
+			final NBTTagList tag)
+	{
+		return readAEStackListNBT(output, tag, false);
+	}
+
+	public static IItemList<IAEStack<?>> readAEStackListNBT(IItemList<IAEStack<?>> output,
+			final NBTTagList tag, final boolean convert)
+	{
+		if (output == null)
+			output = AEApi.instance().storage().createAEStackList();
+
+		if (tag != null)
+		{
+			for (int index = 0; index < tag.tagCount(); index++)
+			{
+				final IAEStack<?> stack = readStackNBT(tag.getCompoundTagAt(index), convert);
+				if (stack != null)
+					output.add(stack);
+			}
+		}
+
+		return output;
+	}
+
+	public static IAEItemStack stackConvert(final IAEStack<?> stack)
+	{
+		if (stack == null)
+			return null;
+		if (stack instanceof IAEItemStack)
+			return (IAEItemStack) stack;
+		if (!(stack instanceof IAEFluidStack) || !isModLoaded("ae2fc"))
+			return null;
+
+		try
+		{
+			final Class<?> fluidDrop = fluidCraftClass("ItemFluidDrop");
+			final Method converter = fluidDrop.getMethod("newAeStack", IAEFluidStack.class);
+			final IAEFluidStack fluid = (IAEFluidStack) stack;
+			final IAEFluidStack positiveFluid = fluid.copy();
+			if (positiveFluid.getStackSize() <= 0)
+				positiveFluid.setStackSize(1);
+
+			final IAEItemStack converted = (IAEItemStack) converter.invoke(null, positiveFluid);
+			if (converted == null)
+				return null;
+
+			converted.setStackSize(fluid.getStackSize());
+			converted.setCraftable(fluid.isCraftable());
+			converted.setCountRequestable(fluid.getCountRequestable());
+			converted.setCountRequestableCrafts(fluid.getCountRequestableCrafts());
+			converted.setUsedPercent(fluid.getUsedPercent());
+			return converted;
+		}
+		catch (final ReflectiveOperationException e)
+		{
+			throw new IllegalStateException("Failed to convert a fluid stack for FluidCraft Rework", e);
+		}
+	}
+
+	public static IAEStack<?> convertStack(final IAEItemStack stack)
+	{
+		if (stack == null || !isModLoaded("ae2fc"))
+			return stack;
+
+		try
+		{
+			final Class<?> fluidDrop = fluidCraftClass("ItemFluidDrop");
+			if (!fluidDrop.isInstance(stack.getItem()))
+				return stack;
+
+			final Method converter = fluidDrop.getMethod("getAeFluidStack", IAEItemStack.class);
+			final IAEFluidStack converted = (IAEFluidStack) converter.invoke(null, stack);
+			if (converted == null)
+				return null;
+
+			converted.setCraftable(stack.isCraftable());
+			converted.setCountRequestable(stack.getCountRequestable());
+			converted.setCountRequestableCrafts(stack.getCountRequestableCrafts());
+			converted.setUsedPercent(stack.getUsedPercent());
+			return converted;
+		}
+		catch (final ReflectiveOperationException e)
+		{
+			throw new IllegalStateException("Failed to convert a FluidCraft Rework stack", e);
+		}
+	}
+
+	private static Class<?> fluidCraftClass(final String name) throws ClassNotFoundException
+	{
+		return Class.forName("com.glodblock.github.common.item." + name, true, Platform.class.getClassLoader());
+	}
+
+	public static IAEItemStack stackConvertPacket(final IAEStack<?> stack)
+	{
+		if (stack == null)
+			return null;
+
+		IAEStack<?> converted = stack;
+		if (converted instanceof IAEItemStack)
+			converted = convertStack((IAEItemStack) converted);
+
+		if (converted instanceof IAEFluidStack && isModLoaded("ae2fc"))
+		{
+			try
+			{
+				final Class<?> fluidPacket = fluidCraftClass("ItemFluidPacket");
+				final Method converter = fluidPacket.getMethod("newStack", IAEFluidStack.class);
+				final ItemStack packetStack = (ItemStack) converter.invoke(null, converted);
+				return packetStack == null ? null : AEItemStack.create(packetStack);
+			}
+			catch (final ReflectiveOperationException e)
+			{
+				throw new IllegalStateException("Failed to convert a stack for FluidCraft Rework packet sync", e);
+			}
+		}
+
+		return converted instanceof IAEItemStack ? (IAEItemStack) converted : null;
+	}
+
+	public static IAEStack<?> convertStackPacket(final ItemStack stack)
+	{
+		if (stack == null)
+			return null;
+
+		if (isModLoaded("ae2fc"))
+		{
+			try
+			{
+				final Class<?> fluidPacket = fluidCraftClass("ItemFluidPacket");
+				if (fluidPacket.isInstance(stack.getItem()))
+				{
+					final Method converter = fluidPacket.getMethod("getFluidAEStack", ItemStack.class);
+					return (IAEFluidStack) converter.invoke(null, stack);
+				}
+			}
+			catch (final ReflectiveOperationException e)
+			{
+				throw new IllegalStateException("Failed to read a FluidCraft Rework packet stack", e);
+			}
+		}
+
+		return AEItemStack.create(stack);
+	}
+
+	public static boolean isStacksIdentical(final IAEStack<?> a, final IAEStack<?> b)
+	{
+		if (a == null && b == null)
+			return true;
+		if (a == null || b == null)
+			return false;
+		return a.equals(b) && a.getStackSize() == b.getStackSize();
+	}
+
+	/** Looks up an already loaded chunk without loading it. */
+	@Nullable
+	public static Chunk getLoadedChunk(final World world, final int x, final int z)
+	{
+		if (world == null)
+			return null;
+
+		final int chunkX = x >> 4;
+		final int chunkZ = z >> 4;
+		final IChunkProvider provider = world.getChunkProvider();
+		if (provider == null || !provider.chunkExists(chunkX, chunkZ))
+			return null;
+
+		return world.getChunkFromChunkCoords(chunkX, chunkZ);
+	}
+
+	/** Returns the current tile without loading its chunk. */
+	@Nullable
+	public static TileEntity getLoadedTileEntity(final World world, final int x, final int y, final int z)
+	{
+		if (world == null || !world.blockExists(x, y, z))
+			return null;
+
+		final TileEntity tile = world.getTileEntity(x, y, z);
+		return tile == null || tile.isInvalid() ? null : tile;
 	}
 
 	/*
@@ -1339,69 +1644,71 @@ public class Platform
 		return input;
 	}
 
-	public static void postChanges(final IStorageGrid gs, final ItemStack removed, final ItemStack added, final BaseActionSource src)
+	@SuppressWarnings({ "rawtypes", "unchecked" })
+	public static void postChanges(final IStorageGrid gs, final ItemStack removed, final ItemStack added,
+			final BaseActionSource src)
 	{
-		final IItemList<IAEItemStack> itemChanges = AEApi.instance().storage().createItemList();
-		final IItemList<IAEFluidStack> fluidChanges = AEApi.instance().storage().createFluidList();
-
-		if (removed != null)
+		for (final IAEStackType<?> type : AEStackTypeRegistry.getAllTypes())
 		{
-			final IMEInventory<IAEItemStack> myItems = AEApi.instance().registries().cell().getCellInventory(removed, null, StorageChannel.ITEMS);
+			IItemList changeList = null;
 
-			if (myItems != null)
-				for (final IAEItemStack is : myItems.getAvailableItems(itemChanges))
+			if (removed != null)
+			{
+				final IMEInventory inventory = AEApi.instance().registries().cell().getCellInventory(removed, null, type);
+				if (inventory != null)
 				{
-					is.setStackSize(-is.getStackSize());
+					changeList = type.createPrimitiveList();
+					for (final Object obj : inventory.getAvailableItems(changeList, IterationCounter.fetchNewId()))
+					{
+						final IAEStack stack = (IAEStack) obj;
+						stack.setStackSize(-stack.getStackSize());
+					}
 				}
+			}
 
-			final IMEInventory<IAEFluidStack> myFluids = AEApi.instance().registries().cell().getCellInventory(removed, null, StorageChannel.FLUIDS);
-
-			if (myFluids != null)
-				for (final IAEFluidStack is : myFluids.getAvailableItems(fluidChanges))
+			if (added != null)
+			{
+				final IMEInventory inventory = AEApi.instance().registries().cell().getCellInventory(added, null, type);
+				if (inventory != null)
 				{
-					is.setStackSize(-is.getStackSize());
+					if (changeList == null)
+						changeList = type.createPrimitiveList();
+					inventory.getAvailableItems(changeList, IterationCounter.fetchNewId());
 				}
+			}
+
+			if (changeList != null)
+				gs.postAlterationOfStoredItems(type, changeList, src);
 		}
-
-		if (added != null)
-		{
-			final IMEInventory<IAEItemStack> myItems = AEApi.instance().registries().cell().getCellInventory(added, null, StorageChannel.ITEMS);
-
-			if (myItems != null)
-				myItems.getAvailableItems(itemChanges);
-
-			final IMEInventory<IAEFluidStack> myFluids = AEApi.instance().registries().cell().getCellInventory(added, null, StorageChannel.FLUIDS);
-
-			if (myFluids != null)
-				myFluids.getAvailableItems(fluidChanges);
-		}
-
-		gs.postAlterationOfStoredItems(StorageChannel.ITEMS, itemChanges, src);
-
-		// TODO gamerforEA code start
-		gs.postAlterationOfStoredItems(StorageChannel.FLUIDS, fluidChanges, src);
-		// TODO gamerforEA code end
 	}
 
-	public static <T extends IAEStack<T>> void postListChanges(final IItemList<T> before, final IItemList<T> after, final IMEMonitorHandlerReceiver<T> meMonitorPassthrough, final BaseActionSource source)
+	public static <T extends IAEStack<T>> void postListChanges(final IItemList<T> before, final IItemList<T> after,
+			final IMEMonitorHandlerReceiver meMonitorPassthrough, final BaseActionSource source)
 	{
-		final LinkedList<T> changes = new LinkedList<>();
-
-		for (final T is : before)
+		IItemList<T> changeList = before;
+		if (!changeList.hasWriteAccess())
 		{
-			is.setStackSize(-is.getStackSize());
+			IAEStackType<T> stackType = before.getStackType();
+			if (stackType == null)
+				stackType = after.getStackType();
+			if (stackType == null)
+				return;
+
+			changeList = stackType.createPrimitiveList();
+			for (final T stack : before)
+				changeList.add(stack);
 		}
 
-		for (final T is : after)
-		{
-			before.add(is);
-		}
+		final LinkedList<IAEStack<?>> changes = new LinkedList<>();
+		for (final T stack : changeList)
+			stack.setStackSize(-stack.getStackSize());
 
-		for (final T is : before)
-		{
-			if (is.getStackSize() != 0)
-				changes.add(is);
-		}
+		for (final T stack : after)
+			changeList.add(stack);
+
+		for (final T stack : changeList)
+			if (stack.getStackSize() != 0)
+				changes.add(stack);
 
 		if (!changes.isEmpty())
 			meMonitorPassthrough.postChange(null, changes, source);

@@ -98,6 +98,12 @@ public class CraftingTreeNode {
         return this.parent.notRecursive(details);
     }
 
+    @SuppressWarnings("unchecked")
+    private IItemList<IAEItemStack> getAvailableItemList(final MECraftingInventory inventory) {
+        return (IItemList<IAEItemStack>) inventory
+                .getAvailableItems(AEApi.instance().storage().createItemList());
+    }
+
     IAEItemStack request(final MECraftingInventory inv, long l, final BaseActionSource src)
             throws CraftBranchFailure, InterruptedException {
         this.job.handlePausing();
@@ -107,7 +113,7 @@ public class CraftingTreeNode {
         this.what.setStackSize(l);
         if (this.getSlot() >= 0 && this.parent != null && this.parent.details.isCraftable()) {
             final Collection<IAEItemStack> itemList;
-            final IItemList<IAEItemStack> inventoryList = inv.getItemList();
+            final IItemList<IAEItemStack> inventoryList = this.getAvailableItemList(inv);
 
             if (this.parent.details.canSubstitute()) {
                 itemList = inventoryList.findFuzzy(this.what, FuzzyMode.IGNORE_ALL);
@@ -126,7 +132,7 @@ public class CraftingTreeNode {
                     fuzz = fuzz.copy();
                     fuzz.setStackSize(l);
 
-                    final IAEItemStack available = inv.extractItems(fuzz, Actionable.MODULATE, src);
+                    final IAEItemStack available = inv.extractItems(fuzz, Actionable.MODULATE);
 
                     if (available != null) {
                         if (!this.exhausted) {
@@ -149,12 +155,13 @@ public class CraftingTreeNode {
             }
         } else {
             final Collection<IAEItemStack> itemList;
+            final IItemList<IAEItemStack> inventoryList = this.getAvailableItemList(inv);
             if (this.parent != null && this.parent.details.canSubstitute()) {
-                itemList = inv.getItemList().findFuzzy(this.what, FuzzyMode.IGNORE_ALL);
+                itemList = inventoryList.findFuzzy(this.what, FuzzyMode.IGNORE_ALL);
             } else {
                 itemList = Lists.newArrayList();
 
-                final IAEItemStack item = inv.getItemList().findPrecise(this.what);
+                final IAEItemStack item = inventoryList.findPrecise(this.what);
 
                 if (item != null) {
                     itemList.add(item);
@@ -163,7 +170,7 @@ public class CraftingTreeNode {
             for (IAEItemStack ias : itemList) {
                 IAEItemStack tmp = ias.copy();
                 tmp.setStackSize(what.getStackSize());
-                final IAEItemStack available = inv.extractItems(tmp, Actionable.MODULATE, src);
+                final IAEItemStack available = inv.extractItems(tmp, Actionable.MODULATE);
                 if (available != null) {
                     if (!this.exhausted) {
                         final IAEItemStack is = this.job.checkUse(available);
@@ -206,7 +213,7 @@ public class CraftingTreeNode {
 
                 madeWhat.setStackSize(l);
 
-                final IAEItemStack available = inv.extractItems(madeWhat, Actionable.MODULATE, src);
+                final IAEItemStack available = inv.extractItems(madeWhat, Actionable.MODULATE);
 
                 if (available != null) {
                     this.bytes += available.getStackSize();
@@ -228,8 +235,7 @@ public class CraftingTreeNode {
 
                         final IAEItemStack available = subInv.extractItems(
                                 pro.getAmountCrafted(this.what).setStackSize(l),
-                                Actionable.MODULATE,
-                                src);
+                                Actionable.MODULATE);
 
                         if (available != null) {
                             if (!subInv.commit(src)) {
@@ -303,7 +309,7 @@ public class CraftingTreeNode {
     public void setJob(final MECraftingInventory storage, final CraftingCPUCluster craftingCPUCluster,
             final BaseActionSource src) {
         for (final IAEItemStack i : this.used) {
-            final IAEItemStack ex = storage.extractItems(i, Actionable.MODULATE, src);
+            final IAEItemStack ex = storage.extractItems(i, Actionable.MODULATE);
 
             if (ex == null || ex.getStackSize() != i.getStackSize()) {
                 throw new CraftBranchFailure(i, i.getStackSize());

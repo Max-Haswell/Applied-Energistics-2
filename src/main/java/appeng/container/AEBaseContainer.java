@@ -18,8 +18,6 @@
 
 package appeng.container;
 
-import com.glodblock.github.common.parts.PartFluidStorageBus;
-
 import appeng.api.AEApi;
 import appeng.api.config.SecurityPermissions;
 import appeng.api.implementations.guiobjects.IGuiItemObject;
@@ -34,14 +32,20 @@ import appeng.api.networking.security.IActionHost;
 import appeng.api.networking.security.ISecurityGrid;
 import appeng.api.networking.security.PlayerSource;
 import appeng.api.parts.IPart;
+import appeng.api.parts.IStorageBus;
+import appeng.api.storage.ICellContainer;
 import appeng.api.storage.IMEInventoryHandler;
-import appeng.api.storage.StorageChannel;
+import appeng.api.storage.StorageName;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
+import appeng.api.storage.data.IAEStackType;
+import appeng.api.util.DimensionalCoord;
+import appeng.tile.inventory.IAEStackInventory;
 import appeng.api.util.FlowSearchDTO;
 import appeng.api.util.ItemSearchDTO;
 import appeng.client.me.InternalSlotME;
 import appeng.client.me.SlotME;
+import appeng.container.guisync.DataSynchronization;
 import appeng.container.guisync.GuiSync;
 import appeng.container.guisync.SyncData;
 import appeng.container.slot.*;
@@ -49,14 +53,15 @@ import appeng.core.AEConfig;
 import appeng.core.AELog;
 import appeng.core.sync.network.NetworkHandler;
 import appeng.core.sync.packets.PacketHighlightBlockStorage;
+import appeng.core.sync.packets.PacketGuiDataSync;
 import appeng.core.sync.packets.PacketHighlightItemFlow;
 import appeng.core.sync.packets.PacketInventoryAction;
 import appeng.core.sync.packets.PacketPartialItem;
 import appeng.core.sync.packets.PacketValueConfig;
+import appeng.core.sync.packets.PacketVirtualSlot;
 import appeng.helpers.ICustomNameObject;
 import appeng.helpers.InventoryAction;
 import appeng.me.Grid;
-import appeng.me.MachineSet;
 import appeng.me.NetworkList;
 import appeng.me.cache.ItemFlowGridCache;
 import appeng.parts.AEBasePart;
@@ -67,6 +72,8 @@ import appeng.util.IterationCounter;
 import appeng.tile.AEBaseTile;
 import appeng.util.Platform;
 import appeng.util.item.AEItemStack;
+import appeng.util.item.AEFluidStackType;
+import appeng.util.item.AEItemStackType;
 import com.gamerforea.ae.EventConfig;
 import appeng.util.PlayerCooldownManager;
 import net.minecraft.entity.player.EntityPlayer;
@@ -80,6 +87,11 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.CompressedStreamTools;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
+
+import io.netty.buffer.ByteBuf;
+import it.unimi.dsi.fastutil.Pair;
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -98,6 +110,8 @@ public abstract class AEBaseContainer extends Container
 	private final IGuiItemObject obj;
 	private final List<PacketPartialItem> dataChunks = new LinkedList<>();
 	private final HashMap<Integer, SyncData> syncData = new HashMap<>();
+	private DataSynchronization dataSync;
+	private boolean needsFullVirtualSlotSync = true;
 	private boolean isContainerValid = true;
 	private String customName;
 	private ContainerOpenContext openContext;
@@ -195,6 +209,37 @@ public abstract class AEBaseContainer extends Container
 				else
 					this.syncData.put(annotation.value(), new SyncData(this, f, annotation));
 			}
+		}
+	}
+
+	public final void receiveSyncData(final ByteBuf data)
+	{
+		if (data.readableBytes() >= 4 && data.getInt(data.readerIndex()) == SyncData.LONG_SYNC_MAGIC)
+		{
+			if (data.readableBytes() < 16)
+				return;
+
+			data.skipBytes(4);
+			final int channel = data.readInt();
+			final long value = data.readLong();
+			final SyncData sync = this.syncData.get(channel);
+			if (sync != null)
+				sync.update(value);
+			return;
+		}
+
+		if (data.readableBytes() < 4)
+			return;
+		if (this.dataSync == null)
+			this.dataSync = new DataSynchronization(this);
+
+		final Object2ObjectOpenHashMap<String, Pair<Object, Object>> updatedFields =
+				new Object2ObjectOpenHashMap<>();
+		this.dataSync.readUpdate(data, updatedFields);
+		for (final Map.Entry<String, Pair<Object, Object>> entry : updatedFields.entrySet())
+		{
+			final Pair<Object, Object> values = entry.getValue();
+			this.onUpdate(entry.getKey(), values.left(), values.right());
 		}
 	}
 
@@ -464,15 +509,27 @@ public abstract class AEBaseContainer extends Container
 		this.sendCustomName();
 
 		if (Platform.isServer())
+		{
+			if (this.dataSync == null)
+			{
+				this.dataSync = new DataSynchronization(this);
+				if (this.dataSync.hasFields() && this.invPlayer.player instanceof EntityPlayerMP)
+					NetworkHandler.instance.sendTo(new PacketGuiDataSync(this.dataSync::writeAll),
+							(EntityPlayerMP) this.invPlayer.player);
+			}
+
+			if (this.dataSync.hasChanges() && this.invPlayer.player instanceof EntityPlayerMP)
+				NetworkHandler.instance.sendTo(new PacketGuiDataSync(this.dataSync::writeChanges),
+						(EntityPlayerMP) this.invPlayer.player);
+
 			for (final Object crafter : this.crafters)
 			{
 				final ICrafting icrafting = (ICrafting) crafter;
 
 				for (final SyncData sd : this.syncData.values())
-				{
 					sd.tick(icrafting);
-				}
 			}
+		}
 
 		super.detectAndSendChanges();
 	}
@@ -844,18 +901,17 @@ public abstract class AEBaseContainer extends Container
 				if (slotItem == null)
 					return;
 
+				final IAEStackType<?> stackType = slotItem.getStackType();
 				final Class<? extends IGridHost> storageBusClass;
-				if (slotItem.getChannel() == StorageChannel.ITEMS)
+				if (stackType == AEItemStackType.ITEM_STACK_TYPE)
 					storageBusClass = PartStorageBus.class;
-				else if (slotItem.getChannel() == StorageChannel.FLUIDS)
-					storageBusClass = PartFluidStorageBus.class;
+				else if (stackType == AEFluidStackType.FLUID_STACK_TYPE)
+					storageBusClass = getFluidStorageBusClass();
 				else
-					return;
+					storageBusClass = null;
 
-				final List<Class<? extends IGridHost>> checkedMachineClasses = new ArrayList<>();
-				checkedMachineClasses.add(TileDrive.class);
-				checkedMachineClasses.add(TileChest.class);
-				checkedMachineClasses.add(storageBusClass);
+				final Class<? extends IGridHost> connectionClass =
+						storageBusClass == null ? PartStorageBus.class : storageBusClass;
 
 				IGrid grid = null;
 				final IActionHost host = this.getActionHost();
@@ -869,15 +925,17 @@ public abstract class AEBaseContainer extends Container
 					return;
 
 				final List<ItemSearchDTO> coords = new ArrayList<>();
-				final List<IGridNode> machineList = new ArrayList<>();
-				final NetworkList grids = grid.getAllRecursiveGridConnections(storageBusClass);
+				final Set<IGridNode> machineList = new LinkedHashSet<>();
+				final NetworkList grids = grid.getAllRecursiveGridConnections(connectionClass);
 				for (final Grid subnet : grids)
 				{
-					for (final Class<? extends IGridHost> type : checkedMachineClasses)
+					for (final IGridNode candidate : subnet.getNodes())
 					{
-						final MachineSet machines = (MachineSet) subnet.getMachines(type);
-						if (!machines.isEmpty())
-							machineList.addAll(machines);
+						final IGridHost candidateMachine = candidate.getMachine();
+						if (candidateMachine instanceof TileDrive || candidateMachine instanceof TileChest
+								|| candidateMachine instanceof ICellContainer
+								|| storageBusClass != null && storageBusClass.isInstance(candidateMachine))
+							machineList.add(candidate);
 					}
 				}
 
@@ -895,8 +953,8 @@ public abstract class AEBaseContainer extends Container
 						final TileDrive drive = (TileDrive) machine;
 						for (int i = 0; i < drive.getSizeInventory(); i++)
 						{
-							final IMEInventoryHandler cell = drive.getCellInvBySlot(i);
-							if (cell == null || cell.getChannel() != slotItem.getChannel())
+							final IMEInventoryHandler cell = drive.getCellInvBySlot(i, slotItem.getStackType());
+							if (cell == null || cell.getStackType() != slotItem.getStackType())
 								continue;
 
 							final IAEStack<?> result = cell.getAvailableItem(slotItem, IterationCounter.fetchNewId());
@@ -911,7 +969,7 @@ public abstract class AEBaseContainer extends Container
 					{
 						final PartStorageBus storageBus = (PartStorageBus) machine;
 						if (storageBus.getConnectedGrid() != null
-								|| storageBus.getStackType() != slotItem.getStackType())
+								|| storageBus.getStackType() != stackType)
 							continue;
 
 						final IMEInventoryHandler handler = storageBus.getInternalHandler();
@@ -924,12 +982,36 @@ public abstract class AEBaseContainer extends Container
 						coords.add(new ItemSearchDTO(storageBus.getLocation(), result, machineNameData.name,
 								machineNameData.translate));
 					}
+					else if (machine instanceof IStorageBus)
+						this.addStorageBusResult(machine, (IStorageBus) machine, slotItem, machineNameData, coords);
+					else if (storageBusClass != null && storageBusClass != PartStorageBus.class
+							&& storageBusClass.isInstance(machine) && !(machine instanceof ICellContainer))
+						this.addFluidStorageBusResult(storageBusClass, machine, slotItem, machineNameData, coords);
+					else if (machine instanceof ICellContainer && !(machine instanceof TileDrive)
+							&& !(machine instanceof TileChest))
+					{
+						final IGridBlock machineGridBlock = gridNode.getGridBlock();
+						final DimensionalCoord location = machineGridBlock == null ? null : machineGridBlock.getLocation();
+						for (final IMEInventoryHandler handler :
+								((ICellContainer) machine).getCellArray(stackType))
+						{
+							if (handler == null || handler.getStackType() != stackType)
+								continue;
+							final IAEStack<?> result = handler.getAvailableItem(slotItem, IterationCounter.fetchNewId());
+							if (result != null && location != null)
+								coords.add(new ItemSearchDTO(location, result, machineNameData.name, machineNameData.translate));
+						}
+					}
+
 					if (machine instanceof TileChest)
 					{
 						final TileChest chest = (TileChest) machine;
 						try
 						{
-							final IMEInventoryHandler handler = chest.getHandler(slotItem.getStackType());
+							final List<IMEInventoryHandler> chestCells = chest.getCellArray(slotItem.getStackType());
+							if (chestCells.isEmpty())
+								continue;
+							final IMEInventoryHandler handler = chestCells.get(0);
 							final IAEStack<?> result = handler.getAvailableItem(slotItem, IterationCounter.fetchNewId());
 							if (result == null)
 								continue;
@@ -961,8 +1043,8 @@ public abstract class AEBaseContainer extends Container
 					return;
 
 				final ItemFlowGridCache flowCache = actionGrid.getCache(ItemFlowGridCache.class);
-				final List<FlowSearchDTO> coords = flowCache.getRecentFlow(this.clientRequestedTargetItem);
-				this.highlightItemFlow(player, coords, this.clientRequestedTargetItem.getItemStackForNEI());
+				final List<FlowSearchDTO> flowCoords = flowCache.getRecentFlow(this.clientRequestedTargetItem);
+				this.highlightItemFlow(player, flowCoords, this.clientRequestedTargetItem.getItemStackForNEI());
 				break;
 			default:
 				break;
@@ -987,6 +1069,101 @@ public abstract class AEBaseContainer extends Container
 		}
 
 		return new HighlightNameData(machine.getClass().getSimpleName(), false);
+	}
+
+	private void addStorageBusResult(final IGridHost machine, final IStorageBus storageBus,
+			final IAEStack<?> target, final HighlightNameData machineNameData, final List<ItemSearchDTO> coords)
+	{
+		if (storageBus.getStackType() != target.getStackType())
+			return;
+
+		try
+		{
+			try
+			{
+				final IGrid connectedGrid = (IGrid) machine.getClass().getMethod("getConnectedGrid").invoke(machine);
+				if (connectedGrid != null)
+					return;
+			}
+			catch (final NoSuchMethodException ignored)
+			{
+				// Not every storage-bus implementation bridges to another grid.
+			}
+
+			final IMEInventoryHandler handler = storageBus.getInternalHandler();
+			if (handler == null)
+				return;
+
+			final IAEStack<?> result = handler.getAvailableItem(target, IterationCounter.fetchNewId());
+			final DimensionalCoord location = this.getMachineLocation(machine);
+			if (result != null && location != null)
+				coords.add(new ItemSearchDTO(location, result, machineNameData.name, machineNameData.translate));
+		}
+		catch (final ReflectiveOperationException | ClassCastException | LinkageError e)
+		{
+			AELog.debug(e);
+		}
+	}
+
+	private DimensionalCoord getMachineLocation(final IGridHost machine)
+	{
+		if (machine instanceof AEBasePart)
+			return ((AEBasePart) machine).getLocation();
+		if (machine instanceof TileEntity)
+			return new DimensionalCoord((TileEntity) machine);
+		return null;
+	}
+
+	private static Class<? extends IGridHost> getFluidStorageBusClass()
+	{
+		try
+		{
+			return Class.forName("com.glodblock.github.common.parts.PartFluidStorageBus", false,
+					AEBaseContainer.class.getClassLoader()).asSubclass(IGridHost.class);
+		}
+		catch (final ClassNotFoundException | ClassCastException | LinkageError e)
+		{
+			return null;
+		}
+	}
+
+	private void addFluidStorageBusResult(final Class<? extends IGridHost> storageBusClass, final IGridHost bus,
+			final IAEStack<?> target, final HighlightNameData machineNameData, final List<ItemSearchDTO> coords)
+	{
+		if (bus instanceof IStorageBus)
+		{
+			this.addStorageBusResult(bus, (IStorageBus) bus, target, machineNameData, coords);
+			return;
+		}
+
+		try
+		{
+			final IAEStackType<?> busStackType =
+					(IAEStackType<?>) storageBusClass.getMethod("getStackType").invoke(bus);
+			if (busStackType != target.getStackType())
+				return;
+
+			final IGrid connectedGrid = (IGrid) storageBusClass.getMethod("getConnectedGrid").invoke(bus);
+			if (connectedGrid != null)
+				return;
+
+			final IMEInventoryHandler handler =
+					(IMEInventoryHandler) storageBusClass.getMethod("getInternalHandler").invoke(bus);
+			if (handler == null)
+				return;
+
+			final IAEStack<?> result = handler.getAvailableItem(target, IterationCounter.fetchNewId());
+			if (result == null)
+				return;
+
+			final DimensionalCoord location =
+					(DimensionalCoord) storageBusClass.getMethod("getLocation").invoke(bus);
+			coords.add(new ItemSearchDTO(location, result, machineNameData.name, machineNameData.translate));
+		}
+		catch (final ReflectiveOperationException | ClassCastException | LinkageError e)
+		{
+			AELog.debug(e);
+		}
 	}
 
 	private static final class HighlightNameData
@@ -1163,6 +1340,29 @@ public abstract class AEBaseContainer extends Container
 
 		a.putStack(testA);
 		b.putStack(testB);
+	}
+
+	protected void updateVirtualSlots(final StorageName inventoryName, final IAEStackInventory inventory,
+			final IAEStack<?>[] clientStacks)
+	{
+		final Int2ObjectOpenHashMap<IAEStack<?>> changedSlots = new Int2ObjectOpenHashMap<>();
+		for (int slot = 0; slot < inventory.getSizeInventory(); slot++)
+		{
+			final IAEStack<?> stack = inventory.getAEStackInSlot(slot);
+			if (this.needsFullVirtualSlotSync || !Platform.isStacksIdentical(stack, clientStacks[slot]))
+			{
+				changedSlots.put(slot, stack);
+				clientStacks[slot] = stack == null ? null : stack.copy();
+			}
+		}
+		this.needsFullVirtualSlotSync = false;
+
+		if (!changedSlots.isEmpty())
+		{
+			for (final ICrafting crafter : this.crafters)
+				NetworkHandler.instance.sendTo(new PacketVirtualSlot(inventoryName, changedSlots),
+						(EntityPlayerMP) crafter);
+		}
 	}
 
 	public void onUpdate(final String field, final Object oldValue, final Object newValue)

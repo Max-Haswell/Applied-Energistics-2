@@ -18,6 +18,7 @@
 
 package appeng.tile.storage;
 
+import static appeng.util.item.AEFluidStackType.FLUID_STACK_TYPE;
 import static appeng.util.item.AEItemStackType.ITEM_STACK_TYPE;
 
 import appeng.api.AEApi;
@@ -34,9 +35,10 @@ import appeng.api.networking.security.*;
 import appeng.api.networking.storage.IBaseMonitor;
 import appeng.api.networking.storage.IStorageGrid;
 import appeng.api.storage.*;
-import appeng.api.storage.data.IAEFluidStack;
 import appeng.api.storage.data.IAEItemStack;
+import appeng.api.storage.data.AEStackTypeRegistry;
 import appeng.api.storage.data.IAEStack;
+import appeng.api.storage.data.IAEStackType;
 import appeng.api.util.AEColor;
 import appeng.api.util.IConfigManager;
 import appeng.helpers.IPriorityHost;
@@ -65,9 +67,10 @@ import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.FluidTankInfo;
 import net.minecraftforge.fluids.IFluidHandler;
 
-import java.util.ArrayList;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 public class TileChest extends AENetworkPowerTile
 		implements IMEChest, IFluidHandler, ITerminalHost, IPriorityHost, IConfigManagerHost, IColorableTile
@@ -88,8 +91,8 @@ public class TileChest extends AENetworkPowerTile
 	private AEColor paintedColor = AEColor.Transparent;
 	private boolean isCached = false;
 	private ICellHandler cellHandler;
-	private MEMonitorHandler itemCell;
-	private MEMonitorHandler fluidCell;
+	@SuppressWarnings("rawtypes")
+	private final Map<IAEStackType<?>, MEMonitorHandler> cellMap = new IdentityHashMap<>();
 
 	public TileChest()
 	{
@@ -157,12 +160,12 @@ public class TileChest extends AENetworkPowerTile
 		return 1;
 	}
 
-	private IMEInventoryHandler getHandler(final StorageChannel channel) throws ChestNoHandler
+	private IMEInventoryHandler getHandler(final IAEStackType<?> type) throws ChestNoHandler
 	{
 		if (!this.isCached)
 		{
-			this.itemCell = null;
-			this.fluidCell = null;
+			this.cellMap.clear();
+			this.cellHandler = null;
 
 			final ItemStack is = this.inv.getStackInSlot(1);
 			if (is != null)
@@ -173,39 +176,29 @@ public class TileChest extends AENetworkPowerTile
 				{
 					double power = 1.0;
 
-					final IMEInventoryHandler<IAEItemStack> itemCell = this.cellHandler.getCellInventory(is, this, StorageChannel.ITEMS);
-					final IMEInventoryHandler<IAEFluidStack> fluidCell = this.cellHandler.getCellInventory(is, this, StorageChannel.FLUIDS);
+					for (final IAEStackType<?> internalType : AEStackTypeRegistry.getAllTypes())
+					{
+						final IMEInventoryHandler cell = this.cellHandler.getCellInventory(is, this, internalType);
+						if (cell == null)
+							continue;
 
-					if (itemCell != null)
-						power += this.cellHandler.cellIdleDrain(is, itemCell);
-					else if (fluidCell != null)
-						power += this.cellHandler.cellIdleDrain(is, fluidCell);
+						this.cellMap.put(internalType, this.wrap(cell));
+						power += this.cellHandler.cellIdleDrain(is, cell);
+					}
 
 					this.getProxy().setIdlePowerUsage(power);
-
-					this.itemCell = this.wrap(itemCell);
-					this.fluidCell = this.wrap(fluidCell);
 				}
 			}
 		}
 
-		switch (channel)
-		{
-			case FLUIDS:
-				if (this.fluidCell == null)
-					throw NO_HANDLER;
-				return this.fluidCell;
-			case ITEMS:
-				if (this.itemCell == null)
-					throw NO_HANDLER;
-				return this.itemCell;
-			default:
-		}
-
-		return null;
+		final IMEInventoryHandler cell = this.cellMap.get(type);
+		if (cell == null)
+			throw NO_HANDLER;
+		return cell;
 	}
 
-	private <StackType extends IAEStack> MEMonitorHandler<StackType> wrap(final IMEInventoryHandler h)
+	private <StackType extends IAEStack<StackType>> MEMonitorHandler<StackType> wrap(
+			final IMEInventoryHandler<StackType> h)
 	{
 		if (h == null)
 			return null;
@@ -214,7 +207,7 @@ public class TileChest extends AENetworkPowerTile
 		ih.setPriority(this.priority);
 
 		final MEMonitorHandler<StackType> g = new ChestMonitorHandler<StackType>(ih);
-		g.addListener(new ChestNetNotifier(h.getChannel()), g);
+		g.addListener(new ChestNetNotifier(h.getStackType()), g);
 
 		return g;
 	}
@@ -229,27 +222,16 @@ public class TileChest extends AENetworkPowerTile
 		final ICellHandler ch = AEApi.instance().registries().cell().getHandler(cell);
 
 		if (ch != null)
-		{
-			try
-			{
-				final IMEInventoryHandler handler = this.getHandler(StorageChannel.ITEMS);
-				if (handler instanceof ChestMonitorHandler)
-					return ch.getStatusForCell(cell, ((ChestMonitorHandler) handler).getInternalHandler());
-			}
-			catch (final ChestNoHandler ignored)
-			{
-			}
-
-			try
-			{
-				final IMEInventoryHandler handler = this.getHandler(StorageChannel.FLUIDS);
-				if (handler instanceof ChestMonitorHandler)
-					return ch.getStatusForCell(cell, ((ChestMonitorHandler) handler).getInternalHandler());
-			}
-			catch (final ChestNoHandler ignored)
-			{
-			}
-		}
+			for (final IAEStackType<?> type : AEStackTypeRegistry.getAllTypes())
+				try
+				{
+					final IMEInventoryHandler handler = this.getHandler(type);
+					if (handler instanceof ChestMonitorHandler)
+						return ch.getStatusForCell(cell, ((ChestMonitorHandler) handler).getInternalHandler());
+				}
+				catch (final ChestNoHandler ignored)
+				{
+				}
 
 		return 0;
 	}
@@ -416,13 +398,19 @@ public class TileChest extends AENetworkPowerTile
 	@Override
 	public IMEMonitor getItemInventory()
 	{
-		return this.itemCell;
+		return this.cellMap.get(ITEM_STACK_TYPE);
 	}
 
 	@Override
 	public IMEMonitor getFluidInventory()
 	{
-		return this.fluidCell;
+		return this.cellMap.get(FLUID_STACK_TYPE);
+	}
+
+	@Override
+	public IMEMonitor<?> getMEMonitor(final IAEStackType<?> type)
+	{
+		return this.cellMap.get(type);
 	}
 
 	@Override
@@ -443,8 +431,7 @@ public class TileChest extends AENetworkPowerTile
 	{
 		if (slot == 1)
 		{
-			this.itemCell = null;
-			this.fluidCell = null;
+			this.cellMap.clear();
 			this.isCached = false; // recalculate the storage cell.
 
 			try
@@ -479,14 +466,15 @@ public class TileChest extends AENetworkPowerTile
 			// TODO gamerforEA code end
 
 			ICellRegistry cellRegistry = AEApi.instance().registries().cell();
-			if (cellRegistry.getCellInventory(insertingItem, this, StorageChannel.ITEMS) != null)
-				return true;
-			return cellRegistry.getCellInventory(insertingItem, this, StorageChannel.FLUIDS) != null;
+			for (final IAEStackType<?> type : AEStackTypeRegistry.getAllTypes())
+				if (cellRegistry.getCellInventory(insertingItem, this, type) != null)
+					return true;
+			return false;
 		}
 		else
 			try
 			{
-				final IMEInventory<IAEItemStack> cell = this.getHandler(StorageChannel.ITEMS);
+				final IMEInventory<IAEItemStack> cell = this.getHandler(ITEM_STACK_TYPE);
 				final IAEItemStack returns = cell.injectItems(AEApi.instance().storage().createItemStack(this.inv.getStackInSlot(0)), Actionable.SIMULATE, this.mySrc);
 				return returns == null || returns.getStackSize() != insertingItem.stackSize;
 			}
@@ -523,7 +511,7 @@ public class TileChest extends AENetworkPowerTile
 		if (this.isPowered())
 			try
 			{
-				if (this.getHandler(StorageChannel.ITEMS) != null)
+				if (this.getHandler(ITEM_STACK_TYPE) != null)
 					return SIDES;
 			}
 			catch (final ChestNoHandler e)
@@ -539,7 +527,7 @@ public class TileChest extends AENetworkPowerTile
 		{
 			if (this.getStackInSlot(0) != null)
 			{
-				final IMEInventory<IAEItemStack> cell = this.getHandler(StorageChannel.ITEMS);
+				final IMEInventory<IAEItemStack> cell = this.getHandler(ITEM_STACK_TYPE);
 
 				final IAEItemStack returns = Platform.poweredInsert(this, cell, AEApi.instance().storage().createItemStack(this.inv.getStackInSlot(0)), this.mySrc);
 
@@ -555,18 +543,19 @@ public class TileChest extends AENetworkPowerTile
 	}
 
 	@Override
-	public List<IMEInventoryHandler> getCellArray(final StorageChannel channel)
+	@SuppressWarnings("rawtypes")
+	public List<IMEInventoryHandler> getCellArray(final IAEStackType<?> type)
 	{
 		if (this.getProxy().isActive())
 			try
 			{
-				return Collections.singletonList(this.getHandler(channel));
+				return Collections.singletonList(this.getHandler(type));
 			}
 			catch (final ChestNoHandler e)
 			{
 				// :P
 			}
-		return new ArrayList<>();
+		return Collections.emptyList();
 	}
 
 	@Override
@@ -580,8 +569,7 @@ public class TileChest extends AENetworkPowerTile
 	{
 		this.priority = newValue;
 
-		this.itemCell = null;
-		this.fluidCell = null;
+		this.cellMap.clear();
 		this.isCached = false; // recalculate the storage cell.
 
 		try
@@ -615,7 +603,7 @@ public class TileChest extends AENetworkPowerTile
 		if (available >= req - 0.01)
 			try
 			{
-				final IMEInventoryHandler h = this.getHandler(StorageChannel.FLUIDS);
+				final IMEInventoryHandler h = this.getHandler(FLUID_STACK_TYPE);
 
 				this.extractAEPower(req, Actionable.MODULATE, PowerMultiplier.CONFIG);
 				final IAEStack results = h.injectItems(AEFluidStack.create(resource), doFill ? Actionable.MODULATE : Actionable.SIMULATE, this.mySrc);
@@ -648,7 +636,7 @@ public class TileChest extends AENetworkPowerTile
 	{
 		try
 		{
-			final IMEInventoryHandler h = this.getHandler(StorageChannel.FLUIDS);
+			final IMEInventoryHandler h = this.getHandler(FLUID_STACK_TYPE);
 			return h.canAccept(AEFluidStack.create(new FluidStack(fluid, 1)));
 		}
 		catch (final ChestNoHandler ignored)
@@ -668,8 +656,8 @@ public class TileChest extends AENetworkPowerTile
 	{
 		try
 		{
-			final IMEInventoryHandler h = this.getHandler(StorageChannel.FLUIDS);
-			if (h.getChannel() == StorageChannel.FLUIDS)
+			final IMEInventoryHandler h = this.getHandler(FLUID_STACK_TYPE);
+			if (h.getStackType() == FLUID_STACK_TYPE)
 				return new FluidTankInfo[] { new FluidTankInfo(null, 1) }; // eh?
 		}
 		catch (final ChestNoHandler ignored)
@@ -710,7 +698,7 @@ public class TileChest extends AENetworkPowerTile
 	{
 		try
 		{
-			final IMEInventoryHandler invHandler = this.getHandler(StorageChannel.ITEMS);
+			final IMEInventoryHandler invHandler = this.getHandler(ITEM_STACK_TYPE);
 			if (ch != null && invHandler != null)
 			{
 				ch.openChestGui(p, this, ch, invHandler, cell, StorageChannel.ITEMS);
@@ -724,7 +712,7 @@ public class TileChest extends AENetworkPowerTile
 
 		try
 		{
-			final IMEInventoryHandler invHandler = this.getHandler(StorageChannel.FLUIDS);
+			final IMEInventoryHandler invHandler = this.getHandler(FLUID_STACK_TYPE);
 			if (ch != null && invHandler != null)
 			{
 				ch.openChestGui(p, this, ch, invHandler, cell, StorageChannel.FLUIDS);
@@ -770,7 +758,7 @@ public class TileChest extends AENetworkPowerTile
 		{
 			try
 			{
-				this.getHandler(StorageChannel.ITEMS);
+				this.getHandler(ITEM_STACK_TYPE);
 			}
 			catch (final ChestNoHandler ignored)
 			{
@@ -810,7 +798,7 @@ public class TileChest extends AENetworkPowerTile
 		{
 			try
 			{
-				this.getHandler(StorageChannel.ITEMS);
+				this.getHandler(ITEM_STACK_TYPE);
 			}
 			catch (final ChestNoHandler ignored)
 			{
@@ -845,34 +833,32 @@ public class TileChest extends AENetworkPowerTile
 		private static final long serialVersionUID = 7995805326136526631L;
 	}
 
-	private class ChestNetNotifier<T extends IAEStack<T>> implements IMEMonitorHandlerReceiver<T>
+	private class ChestNetNotifier implements IMEMonitorHandlerReceiver<IAEStack<?>>
 	{
 
-		private final StorageChannel chan;
+		private final IAEStackType<?> type;
 
-		public ChestNetNotifier(final StorageChannel chan)
+		public ChestNetNotifier(final IAEStackType<?> type)
 		{
-			this.chan = chan;
+			this.type = type;
 		}
 
 		@Override
 		public boolean isValid(final Object verificationToken)
 		{
-			if (this.chan == StorageChannel.ITEMS)
-				return verificationToken == TileChest.this.itemCell;
-			if (this.chan == StorageChannel.FLUIDS)
-				return verificationToken == TileChest.this.fluidCell;
-			return false;
+			return TileChest.this.cellMap.get(this.type) == verificationToken;
 		}
 
 		@Override
-		public void postChange(final IBaseMonitor<T> monitor, final Iterable<T> change, final BaseActionSource source)
+		public void postChange(final IBaseMonitor<IAEStack<?>> monitor, final Iterable<IAEStack<?>> change,
+				final BaseActionSource source)
 		{
 			if (source == TileChest.this.mySrc || source instanceof PlayerSource && ((PlayerSource) source).via == TileChest.this)
 				try
 				{
 					if (TileChest.this.getProxy().isActive())
-						TileChest.this.getProxy().getStorage().postAlterationOfStoredItems(this.chan, change, TileChest.this.mySrc);
+						TileChest.this.getProxy().getStorage().postAlterationOfStoredItems(this.type, change,
+								TileChest.this.mySrc);
 				}
 				catch (final GridAccessException e)
 				{
@@ -889,7 +875,7 @@ public class TileChest extends AENetworkPowerTile
 		}
 	}
 
-	private class ChestMonitorHandler<T extends IAEStack> extends MEMonitorHandler<T>
+	private class ChestMonitorHandler<T extends IAEStack<T>> extends MEMonitorHandler<T>
 	{
 
 		public ChestMonitorHandler(final IMEInventoryHandler<T> t)
