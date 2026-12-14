@@ -25,7 +25,7 @@ import appeng.core.sync.packets.PacketLightning;
 import appeng.items.tools.powered.powersink.AEBasePoweredItem;
 import appeng.util.Platform;
 import com.gamerforea.ae.EventConfig;
-import com.gamerforea.eventhelper.util.EventUtils;
+import appeng.integration.EventHelperHooks;
 import com.google.common.base.Optional;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
@@ -50,7 +50,7 @@ public class ToolChargedStaff extends AEBasePoweredItem
 			this.extractAEPower(item, 300D);
 
 			// TODO gamerforEA code start
-			if (EventUtils.cantDamage(hitter, target))
+			if (EventHelperHooks.cantDamage(hitter, target))
 				return false;
 			// TODO gamerforEA code end
 

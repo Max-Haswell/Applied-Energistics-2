@@ -23,7 +23,7 @@ import appeng.api.util.WorldCoord;
 import appeng.core.stats.Achievements;
 import appeng.util.Platform;
 import com.gamerforea.ae.ModUtils;
-import com.gamerforea.eventhelper.util.EventUtils;
+import appeng.integration.EventHelperHooks;
 import net.minecraft.block.Block;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityHanging;
@@ -228,7 +228,7 @@ public class StorageHelper
 		{
 			// TODO gamerforEA code start
 			player.worldObj = dst;
-			if (EventUtils.cantDamage(player, e))
+			if (EventHelperHooks.cantDamage(player, e))
 				continue;
 			// TODO gamerforEA code end
 
@@ -239,7 +239,7 @@ public class StorageHelper
 		{
 			// TODO gamerforEA code start
 			player.worldObj = src;
-			if (EventUtils.cantDamage(player, e))
+			if (EventHelperHooks.cantDamage(player, e))
 				continue;
 			// TODO gamerforEA code end
 

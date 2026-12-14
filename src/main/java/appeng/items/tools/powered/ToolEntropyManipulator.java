@@ -27,7 +27,7 @@ import appeng.hooks.IBlockTool;
 import appeng.items.tools.powered.powersink.AEBasePoweredItem;
 import appeng.util.InWorldToolOperationResult;
 import appeng.util.Platform;
-import com.gamerforea.eventhelper.util.EventUtils;
+import appeng.integration.EventHelperHooks;
 import com.google.common.base.Optional;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockDispenser;
@@ -209,7 +209,7 @@ public class ToolEntropyManipulator extends AEBasePoweredItem implements IBlockT
 				return false;
 
 			// TODO gamerforEA code start
-			if (EventUtils.cantBreak(p, x, y, z))
+			if (EventHelperHooks.cantBreak(p, x, y, z))
 				return false;
 			// TODO gamerforEA code end
 

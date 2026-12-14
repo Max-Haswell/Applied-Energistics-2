@@ -1,4 +1,4 @@
-name: Build release artifact
+name: Build client and server releases
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    name: Build Minecraft 1.7.10 mod
+    name: Build client and server JARs
     runs-on: ubuntu-22.04
     timeout-minutes: 45
 
@@ -30,7 +30,7 @@ jobs:
           java-version: '8'
           cache: gradle
 
-      - name: Build release JAR
+      - name: Build client and server release JARs
         shell: bash
         run: |
           set +e
@@ -52,18 +52,51 @@ jobs:
             exit "$gradle_status"
           fi
 
-      - name: Verify release JAR
+      - name: Verify release JAR variants
         shell: bash
         run: |
-          shopt -s nullglob
-          jars=(build/libs/*.jar)
-          if (( ${#jars[@]} == 0 )); then
-            echo "::error::Gradle completed without producing a JAR in build/libs/"
-            exit 1
-          fi
-          printf 'Built release artifact: %s\n' "${jars[@]}"
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
 
-      - name: Upload release JAR
+          output = Path("build/libs")
+          client_jars = sorted(output.glob("*-client.jar"))
+          server_jars = sorted(output.glob("*-server.jar"))
+          if len(client_jars) != 1 or len(server_jars) != 1:
+              raise SystemExit(
+                  f"Expected one client and one server JAR, found {len(client_jars)} and {len(server_jars)}"
+              )
+
+          def inspect_jar(jar_path):
+              with ZipFile(jar_path) as jar:
+                  corrupt_entry = jar.testzip()
+                  if corrupt_entry is not None:
+                      raise SystemExit(f"Corrupt JAR entry {corrupt_entry} in {jar_path}")
+                  entries = set(jar.namelist())
+                  references = [
+                      name for name in entries
+                      if name.endswith(".class") and b"com/gamerforea/eventhelper" in jar.read(name)
+                  ]
+                  return entries, references
+
+          client_entries, client_refs = inspect_jar(client_jars[0])
+          server_entries, server_refs = inspect_jar(server_jars[0])
+          server_hook = "appeng/integration/eventhelper/EventHelperHooksServer.class"
+          required_mod = "appeng/integration/eventhelper/EventHelperRequiredMod.class"
+          if client_refs:
+              raise SystemExit(f"Client JAR must not link EventHelper classes: {client_refs[:5]}")
+          if server_hook in client_entries or required_mod in client_entries:
+              raise SystemExit("Client JAR must not contain the server-only EventHelper integration")
+          if server_hook not in server_entries or required_mod not in server_entries:
+              raise SystemExit("Server JAR is missing its EventHelper hooks or required-mod declaration")
+          if not server_refs:
+              raise SystemExit("Server JAR has no class references to the EventHelper API")
+
+          print(f"Client artifact: {client_jars[0]} (no EventHelper class references or server integration)")
+          print(f"Server artifact: {server_jars[0]} (EventHelper hooks and required-mod declaration present)")
+          PY
+
+      - name: Upload release JARs
         uses: actions/upload-artifact@v7
         with:
           name: appliedenergistics2-release-${{ github.run_number }}-${{ github.run_attempt }}
@@ -72,7 +105,7 @@ jobs:
           retention-days: 90
 
   publish-release:
-    name: Publish GitHub Release
+    name: Publish client and server GitHub Releases
     if: github.event_name == 'push' && github.ref_type == 'branch'
     needs: build
     runs-on: ubuntu-22.04
@@ -81,13 +114,13 @@ jobs:
       contents: write
 
     steps:
-      - name: Download release JAR
+      - name: Download release JARs
         uses: actions/download-artifact@v8
         with:
           name: appliedenergistics2-release-${{ github.run_number }}-${{ github.run_attempt }}
           path: release-assets
 
-      - name: Create or update GitHub Release
+      - name: Create or update client and server releases
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -95,24 +128,65 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           jars=(release-assets/*.jar)
-          if (( ${#jars[@]} != 1 )); then
-            echo "::error::Expected exactly one release JAR, found ${#jars[@]}"
+          if (( ${#jars[@]} != 2 )); then
+            echo "::error::Expected exactly two release JARs, found ${#jars[@]}"
             exit 1
           fi
 
-          jar_name="${jars[0]##*/}"
-          mod_version="${jar_name#appliedenergistics2-}"
-          mod_version="${mod_version%.jar}"
-          release_tag="${mod_version}-build-${GITHUB_RUN_NUMBER}"
-          release_title="Applied Energistics 2 ${mod_version} — build ${GITHUB_RUN_NUMBER}"
-          release_notes=$(printf 'Automated build from branch `%s` at commit `%s`.\n\nThe latest stable EventHelper and GTNH CodeChickenCore releases were downloaded before compilation.' "$GITHUB_REF_NAME" "$GITHUB_SHA")
-
-          if gh release view "$release_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$release_tag" "${jars[@]}" --clobber --repo "$GITHUB_REPOSITORY"
-          else
-            gh release create "$release_tag" "${jars[@]}" \
-              --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" \
-              --title "$release_title" \
-              --notes "$release_notes"
+          client_jar=""
+          server_jar=""
+          for jar in "${jars[@]}"; do
+            case "$jar" in
+              *-client.jar) client_jar="$jar" ;;
+              *-server.jar) server_jar="$jar" ;;
+              *) echo "::error::Unexpected artifact: $jar"; exit 1 ;;
+            esac
+          done
+          if [[ -z "$client_jar" || -z "$server_jar" ]]; then
+            echo "::error::The client and server artifacts are both required"
+            exit 1
           fi
+
+          client_name="${client_jar##*/}"
+          server_name="${server_jar##*/}"
+          client_version="${client_name#appliedenergistics2-}"
+          client_version="${client_version%-client.jar}"
+          server_version="${server_name#appliedenergistics2-}"
+          server_version="${server_version%-server.jar}"
+          if [[ "$client_version" != "$server_version" ]]; then
+            echo "::error::Client/server version mismatch: $client_version vs $server_version"
+            exit 1
+          fi
+
+          client_tag="${client_version}-client-build-${GITHUB_RUN_NUMBER}"
+          server_tag="${server_version}-server-build-${GITHUB_RUN_NUMBER}"
+          client_title="Applied Energistics 2 ${client_version} — Client build ${GITHUB_RUN_NUMBER}"
+          server_title="Applied Energistics 2 ${server_version} — Server build ${GITHUB_RUN_NUMBER}"
+          client_notes=$(printf 'Automated client build from branch `%s` at commit `%s`.\n\nThis JAR does not require EventHelper. GTNH CodeChickenCore is still required; it bundles CodeChickenLib.' "$GITHUB_REF_NAME" "$GITHUB_SHA")
+          server_notes=$(printf 'Automated server build from branch `%s` at commit `%s`.\n\nThis server JAR requires EventHelper. GTNH CodeChickenCore is also required and bundles CodeChickenLib; a separate CodeChickenLib JAR is not needed.' "$GITHUB_REF_NAME" "$GITHUB_SHA")
+
+          publish_release() {
+            local tag="$1"
+            local jar="$2"
+            local title="$3"
+            local notes="$4"
+            local mark_latest="$5"
+
+            if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+              gh release upload "$tag" "$jar" --clobber --repo "$GITHUB_REPOSITORY"
+              edit_args=(--repo "$GITHUB_REPOSITORY" --prerelease=false --title "$title" --notes "$notes")
+              if [[ "$mark_latest" == "true" ]]; then
+                edit_args+=(--latest)
+              fi
+              gh release edit "$tag" "${edit_args[@]}"
+            else
+              create_args=(--repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$title" --notes "$notes")
+              if [[ "$mark_latest" == "true" ]]; then
+                create_args+=(--latest)
+              fi
+              gh release create "$tag" "$jar" "${create_args[@]}"
+            fi
+          }
+
+          publish_release "$client_tag" "$client_jar" "$client_title" "$client_notes" false
+          publish_release "$server_tag" "$server_jar" "$server_title" "$server_notes" true

@@ -51,7 +51,7 @@ import appeng.items.tools.powered.powersink.AEBasePoweredItem;
 import appeng.me.storage.CellInventoryHandler;
 import appeng.tile.misc.TilePaint;
 import appeng.util.Platform;
-import com.gamerforea.eventhelper.util.EventUtils;
+import appeng.integration.EventHelperHooks;
 import com.google.common.base.Optional;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockDispenser;
@@ -248,7 +248,7 @@ public class ToolMassCannon extends AEBasePoweredItem implements IStorageCell
 			if (pos.typeOfHit == MovingObjectType.ENTITY)
 			{
 				// TODO gamerforEA code start
-				if (EventUtils.cantDamage(p, pos.entityHit))
+				if (EventHelperHooks.cantDamage(p, pos.entityHit))
 					return;
 				// TODO gamerforEA code end
 
@@ -361,7 +361,7 @@ public class ToolMassCannon extends AEBasePoweredItem implements IStorageCell
 				if (pos.typeOfHit == MovingObjectType.ENTITY)
 				{
 					// TODO gamerforEA code start
-					if (EventUtils.cantDamage(p, pos.entityHit))
+					if (EventHelperHooks.cantDamage(p, pos.entityHit))
 					{
 						penetration = 0F;
 						return;

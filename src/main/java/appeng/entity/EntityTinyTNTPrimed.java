@@ -25,8 +25,7 @@ import appeng.core.features.AEFeature;
 import appeng.core.sync.packets.PacketMockExplosion;
 import appeng.helpers.Reflected;
 import appeng.util.Platform;
-import com.gamerforea.ae.ModUtils;
-import com.gamerforea.eventhelper.fake.FakePlayerContainer;
+import com.gamerforea.ae.AEFakePlayerContainer;
 import cpw.mods.fml.common.registry.IEntityAdditionalSpawnData;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.block.Block;
@@ -46,7 +45,7 @@ import net.minecraft.world.World;
 public final class EntityTinyTNTPrimed extends EntityTNTPrimed implements IEntityAdditionalSpawnData
 {
 	// TODO gamerforEA code start
-	public final FakePlayerContainer fake = ModUtils.NEXUS_FACTORY.wrapFake(this);
+	public final AEFakePlayerContainer fake = new AEFakePlayerContainer(this);
 
 	@Override
 	protected void writeEntityToNBT(NBTTagCompound nbt)

@@ -1,13 +1,15 @@
 package com.gamerforea.ae;
 
-import com.gamerforea.eventhelper.config.*;
+import cpw.mods.fml.common.Loader;
 import net.minecraftforge.common.config.Configuration;
 
+import java.io.File;
 import java.util.Arrays;
 
-import static net.minecraftforge.common.config.Configuration.CATEGORY_GENERAL;
-
-@Config(name = "AppEng")
+/**
+ * AE2's local configuration for the GamerForEA fixes. Keeping this config in
+ * AE2 means the client build does not need EventHelper's config API.
+ */
 public final class EventConfig
 {
 	private static final String CATEGORY_BLACKLISTS = "other";
@@ -18,206 +20,183 @@ public final class EventConfig
 	private static final String CATEGORY_PERFORMANCE = "performance";
 	private static final String CATEGORY_DEBUG = "debug";
 
-	@ConfigItemBlockList(name = "pilon",
-						 category = CATEGORY_BLACKLISTS,
-						 comment = "Чёрный список блоков для Пилонов",
-						 oldName = "pilonBlackList",
-						 oldCategory = CATEGORY_GENERAL)
-	public static final ItemBlockList pilonBlackList = new ItemBlockList();
+	public static final AEItemBlockList pilonBlackList = new AEItemBlockList();
+	public static final AEItemBlockList formationPlaneBlackList = new AEItemBlockList();
+	public static final AEItemBlockList annihilationPlaneBlackList = new AEItemBlockList();
+	public static final AEItemBlockList autoCraftBlackList = new AEItemBlockList();
+	public static final AEItemBlockList autoCraftForceCheckList = new AEItemBlockList();
+	public static final AEItemBlockList busBlackList = new AEItemBlockList();
 
-	@ConfigItemBlockList(name = "formationPlane",
-						 category = CATEGORY_BLACKLISTS,
-						 comment = "Чёрный список блоков для Плоскости формирования",
-						 oldName = "formationPlaneBlackList",
-						 oldCategory = CATEGORY_GENERAL)
-	public static final ItemBlockList formationPlaneBlackList = new ItemBlockList();
-
-	@ConfigItemBlockList(name = "annihilationPlane",
-						 category = CATEGORY_BLACKLISTS,
-						 comment = "Чёрный список блоков для Плоскости истребления",
-						 oldName = "annihilationPlaneBlackList",
-						 oldCategory = CATEGORY_GENERAL)
-	public static final ItemBlockList annihilationPlaneBlackList = new ItemBlockList();
-
-	@ConfigItemBlockList(name = "autoCraft",
-						 category = CATEGORY_BLACKLISTS,
-						 comment = "Чёрный список блоков/предметов для автокрафта",
-						 oldName = "autoCraftBlackList",
-						 oldCategory = CATEGORY_GENERAL)
-	public static final ItemBlockList autoCraftBlackList = new ItemBlockList();
-
-	@ConfigItemBlockList(category = CATEGORY_BLACKLISTS,
-						 comment = "Список предметов с принудительной проверкой NBT для автокрафта",
-						 oldCategory = CATEGORY_GENERAL)
-	public static final ItemBlockList autoCraftForceCheckList = new ItemBlockList();
-
-	@ConfigItemBlockList(name = "bus",
-						 category = CATEGORY_BLACKLISTS,
-						 comment = "Чёрный список блоков для шин импорта/экспорта и интерфейсов",
-						 oldName = "busBlackList",
-						 oldCategory = CATEGORY_GENERAL)
-	public static final ItemBlockList busBlackList = new ItemBlockList();
-
-	@ConfigString(category = CATEGORY_PERMISSION,
-				  comment = "Permission для игнорирования защиты AE2-сети",
-				  oldCategory = CATEGORY_GENERAL)
 	public static String securityBypassPermission = "appeng.security.bypass";
-
-	@ConfigBoolean(category = CATEGORY_PERMISSION,
-				   comment = "Всегда разрешать BUILD при активном Терминале безопасности ('фикс' дюпов и багов)",
-				   oldCategory = CATEGORY_GENERAL)
 	public static boolean securityForceAllowBuild = false;
-
-	@ConfigBoolean(category = CATEGORY_OTHER_OLD_CHUNK_FIX,
-				   comment = "Шины работают с блоками, только если находятся в одном чанке",
-				   oldCategory = CATEGORY_GENERAL)
 	public static boolean busSameChunk = false;
-
-	@ConfigBoolean(category = CATEGORY_OTHER_OLD_CHUNK_FIX,
-				   comment = "Проверять чанки только для Шины хранения",
-				   oldCategory = CATEGORY_GENERAL)
 	public static boolean busSameChunkStorageOnly = false;
-
-	@ConfigBoolean(category = CATEGORY_OTHER_OLD_CHUNK_FIX,
-				   comment = "Отправка сообщений ближайшим игрокам, если шина и блок находятся в разных чанках",
-				   oldCategory = CATEGORY_GENERAL)
 	public static boolean busSameChunkMessage = false;
-
-	@ConfigBoolean(category = CATEGORY_OTHER_OLD_CHUNK_FIX,
-				   comment = "Экспериментальный фикс дюпа с чанками и шинами",
-				   oldCategory = CATEGORY_GENERAL)
 	public static boolean experimentalChunkDupeFix = false;
-
-	@ConfigBoolean(category = CATEGORY_OTHER_OLD_CHUNK_FIX,
-				   comment = "Использовать более оптимальный алгоритм фикса дюпа с чанками (может снизить надёжность)",
-				   oldCategory = CATEGORY_GENERAL)
 	public static boolean fastChunkDupeFix = false;
-
-	@ConfigFloat(category = CATEGORY_OTHER,
-				 comment = "Урон Заряженного посоха",
-				 min = 0,
-				 oldCategory = CATEGORY_GENERAL)
 	public static float chargedStaffDamage = 6F;
-
-	@ConfigBoolean(category = CATEGORY_OTHER,
-				   comment = "Исправление Заряженного посоха",
-				   oldCategory = CATEGORY_GENERAL)
 	public static boolean chargedStaffFix = true;
-
-	@ConfigInt(category = CATEGORY_OTHER,
-			   comment = "Режим фикса дюпа с автокрафтом [0 - старый фикс; 1 - ненадёжный фикс; 2 - экспериментальный фикс]",
-			   min = 0,
-			   max = 2,
-			   oldCategory = CATEGORY_GENERAL)
 	public static int autoCraftFixMode = 0;
-
-	@ConfigBoolean(category = CATEGORY_OTHER,
-				   comment = "Очистка инвентаря блока при его разрушении (защита от дюпа)",
-				   oldCategory = CATEGORY_GENERAL)
 	public static boolean clearInvOnBreak = true;
-
-	@ConfigBoolean(category = CATEGORY_OTHER,
-				   comment = "Плоскость истребления не может ломать блоки с инвентарями",
-				   oldCategory = CATEGORY_GENERAL)
 	public static boolean annihilationPlaneNoBreakInv = true;
-
-	@ConfigBoolean(category = CATEGORY_OTHER,
-				   comment = "GUI может открыть только один игрок одновременно",
-				   oldCategory = CATEGORY_GENERAL)
 	public static boolean guiOnePlayer = false;
-
-	@ConfigBoolean(category = CATEGORY_OTHER,
-				   comment = "Блоки создания (монитор, хранилище, *обработки) в многоблочной структуре должны располагаться только по вертикали (защита от дюпа с выгрузкой чанков)",
-				   oldCategory = CATEGORY_GENERAL)
 	public static boolean craftingUnitBlockYOnly = false;
-
-	@ConfigBoolean(category = CATEGORY_OTHER,
-				   comment = "Фикс дюпа с Шинами хранения и двойными сундуками",
-				   oldCategory = CATEGORY_GENERAL)
 	public static boolean doubleChestDupeFix = true;
-
-	@ConfigBoolean(category = CATEGORY_OTHER,
-				   comment = "Глобальный фикс дюпа с выгрузкой чанков (может несколько снизиить производительность) (можно выключить experimentalChunkDupeFix и doubleChestDupeFix)",
-				   oldCategory = CATEGORY_GENERAL)
 	public static boolean globalChunkDupeFix = true;
-
-	@ConfigBoolean(category = CATEGORY_OTHER,
-				   comment = "Запретить распределять структуру из блоков создания по нескольким чанкам (защита от дюпа)",
-				   oldCategory = CATEGORY_GENERAL)
 	public static boolean denySplitCraftingUnitsByChunks = false;
-
-	@ConfigBoolean(category = CATEGORY_OTHER,
-				   comment = "Запретить вставлять и извлекать ячейки в МЭ Сундуки и МЭ Накопители с помощью труб, шин и пр.",
-				   oldCategory = CATEGORY_GENERAL)
 	public static boolean chestDriveDenyAutoInsertExtract = true;
-
-	@ConfigInt(category = CATEGORY_PERFORMANCE,
-			   comment = "Максимальное количество попыток крафта предмета за один клик в Терминале создания",
-			   min = 1,
-			   oldCategory = CATEGORY_GENERAL)
 	public static int maxTimesToCraft = Integer.MAX_VALUE;
-
-	@ConfigInt(category = CATEGORY_PERFORMANCE,
-			   comment = "Кулдаун для попыток крафта предмета в Терминале создания (в тиках)",
-			   min = 0,
-			   oldCategory = CATEGORY_GENERAL)
 	public static int craftTermCooldown = 0;
-
-	@ConfigBoolean(category = CATEGORY_PERFORMANCE,
-				   comment = "Использовать сочетание ConcurrentSkipListMap и ConcurrentHashMap в ItemList (может повысить производительность) (небезопасно - возможна 'рассинхронизация' этих двух коллекций)",
-				   oldCategory = CATEGORY_GENERAL)
 	public static boolean useHybridItemList = false;
-
-	@ConfigBoolean(category = CATEGORY_PERFORMANCE,
-				   comment = "Оптимизировать обновление содержимого МЭ-сети (небезопасно) (не рекомендуется)",
-				   oldCategory = CATEGORY_GENERAL)
 	public static boolean optimizeNetworkPostChange = false;
-
-	@ConfigBoolean(category = CATEGORY_PERFORMANCE,
-				   comment = "Предотвращать копирование NetworkList, если возможно (может повысить производительность при загрузки/выгрузке чанков в МЭ-сетью) (небезопасно)",
-				   oldCategory = CATEGORY_GENERAL)
 	public static boolean preventCopyOnWriteNetworkList = false;
-
-	@ConfigBoolean(category = CATEGORY_PERFORMANCE,
-				   comment = "Оптимизировать обработку энергосетей",
-				   oldCategory = CATEGORY_GENERAL)
 	public static boolean optimizeEnergyGridCache = false;
-
-	@ConfigBoolean(category = CATEGORY_PERFORMANCE,
-				   comment = "Спекулятивные оптимизации (предполагается, что работа с оптимизированным кодом будет следовать предусмотренной логике [в нормальных условиях рост производительности с сохранением оригинальной логики, но в нестандартных случаях могут быть проблемы])",
-				   oldCategory = CATEGORY_GENERAL)
 	public static boolean speculativeOptimizations = true;
-
-	@ConfigBoolean(category = CATEGORY_PERFORMANCE,
-				   comment = "Выключить перебор всех рецептов при несовпадении шаблона (может значительно повысить производительность Молекулярного сборщика) (некоторые рецепты могут перестать работать в Молекулярном сборщике)")
 	public static boolean disableRecipeFallback = false;
-
-	@ConfigBoolean(category = CATEGORY_OTHER_STRICT,
-				   comment = "Фикс обновления сети автокрафта (небезопасно)",
-				   oldCategory = CATEGORY_GENERAL)
 	public static boolean fixCraftGridUpdating = false;
-
-	@ConfigBoolean(category = CATEGORY_OTHER_STRICT,
-				   comment = "Фикс ConcurrentModificationException при обновлении NetworkMonitor",
-				   oldCategory = CATEGORY_GENERAL)
 	public static boolean fixNetworkListenersConcurrency = false;
-
-	@ConfigBoolean(category = CATEGORY_OTHER_STRICT,
-				   comment = "Строгое соблюдение контракта Read-Only классом ReadOnlyCollection (облегчает поиск ошибки)",
-				   oldCategory = CATEGORY_GENERAL)
 	public static boolean strictReadOnlyCollection = false;
-
-	@ConfigBoolean(category = CATEGORY_DEBUG, comment = "Профилирование МЭ-сетей (команда '/ae2 gridperf')")
 	public static boolean gridProfiling = false;
-
-	public static void init()
-	{
-		ConfigUtils.readConfig(EventConfig.class);
-	}
 
 	static
 	{
 		autoCraftForceCheckList.addRaw(Arrays.asList("Botania:blackHoleTalisman", "ThaumicTinkerer:blockTalisman"));
-		init();
+	}
+
+	private EventConfig()
+	{
+	}
+
+	public static void init()
+	{
+		File configDirectory = new File(Loader.instance().getConfigDir(), "Events");
+		if (!configDirectory.exists() && !configDirectory.mkdirs())
+			throw new IllegalStateException("Could not create AE2 configuration directory " + configDirectory);
+
+		Configuration config = new Configuration(new File(configDirectory, "AppEng.cfg"));
+		config.load();
+
+		readList(config, "pilon", CATEGORY_BLACKLISTS, pilonBlackList, "pilonBlackList", Configuration.CATEGORY_GENERAL);
+		readList(config, "formationPlane", CATEGORY_BLACKLISTS, formationPlaneBlackList, "formationPlaneBlackList", Configuration.CATEGORY_GENERAL);
+		readList(config, "annihilationPlane", CATEGORY_BLACKLISTS, annihilationPlaneBlackList, "annihilationPlaneBlackList", Configuration.CATEGORY_GENERAL);
+		readList(config, "autoCraft", CATEGORY_BLACKLISTS, autoCraftBlackList, "autoCraftBlackList", Configuration.CATEGORY_GENERAL);
+		readList(config, "autoCraftForceCheckList", CATEGORY_BLACKLISTS, autoCraftForceCheckList, "autoCraftForceCheckList", Configuration.CATEGORY_GENERAL);
+		readList(config, "bus", CATEGORY_BLACKLISTS, busBlackList, "busBlackList", Configuration.CATEGORY_GENERAL);
+
+		securityBypassPermission = readString(config, "securityBypassPermission", CATEGORY_PERMISSION, securityBypassPermission, "", Configuration.CATEGORY_GENERAL,
+				"Permission used to bypass the AE2 security terminal.");
+		securityForceAllowBuild = readBoolean(config, "securityForceAllowBuild", CATEGORY_PERMISSION, securityForceAllowBuild, Configuration.CATEGORY_GENERAL,
+				"Always allow BUILD while a security terminal is active.");
+
+		busSameChunk = readBoolean(config, "busSameChunk", CATEGORY_OTHER_OLD_CHUNK_FIX, busSameChunk, Configuration.CATEGORY_GENERAL,
+				"Require buses and target blocks to be in the same chunk.");
+		busSameChunkStorageOnly = readBoolean(config, "busSameChunkStorageOnly", CATEGORY_OTHER_OLD_CHUNK_FIX, busSameChunkStorageOnly, Configuration.CATEGORY_GENERAL,
+				"Apply the same-chunk check only to storage buses.");
+		busSameChunkMessage = readBoolean(config, "busSameChunkMessage", CATEGORY_OTHER_OLD_CHUNK_FIX, busSameChunkMessage, Configuration.CATEGORY_GENERAL,
+				"Notify nearby players when a bus is blocked by the same-chunk rule.");
+		experimentalChunkDupeFix = readBoolean(config, "experimentalChunkDupeFix", CATEGORY_OTHER_OLD_CHUNK_FIX, experimentalChunkDupeFix, Configuration.CATEGORY_GENERAL,
+				"Enable the experimental chunk/unload duplication fix for buses.");
+		fastChunkDupeFix = readBoolean(config, "fastChunkDupeFix", CATEGORY_OTHER_OLD_CHUNK_FIX, fastChunkDupeFix, Configuration.CATEGORY_GENERAL,
+				"Use the faster, potentially less reliable chunk duplication fix.");
+
+		chargedStaffDamage = readFloat(config, "chargedStaffDamage", CATEGORY_OTHER, chargedStaffDamage, 0F, Float.MAX_VALUE, Configuration.CATEGORY_GENERAL,
+				"Damage dealt by the Charged Staff.");
+		chargedStaffFix = readBoolean(config, "chargedStaffFix", CATEGORY_OTHER, chargedStaffFix, Configuration.CATEGORY_GENERAL,
+				"Apply the Charged Staff damage-source fix.");
+		autoCraftFixMode = readInt(config, "autoCraftFixMode", CATEGORY_OTHER, autoCraftFixMode, 0, 2, Configuration.CATEGORY_GENERAL,
+				"Autocrafting duplication fix mode: 0 old, 1 less reliable, 2 experimental.");
+		clearInvOnBreak = readBoolean(config, "clearInvOnBreak", CATEGORY_OTHER, clearInvOnBreak, Configuration.CATEGORY_GENERAL,
+				"Clear block inventories when blocks are broken to prevent duplication.");
+		annihilationPlaneNoBreakInv = readBoolean(config, "annihilationPlaneNoBreakInv", CATEGORY_OTHER, annihilationPlaneNoBreakInv, Configuration.CATEGORY_GENERAL,
+				"Prevent Annihilation Planes from breaking blocks with inventories.");
+		guiOnePlayer = readBoolean(config, "guiOnePlayer", CATEGORY_OTHER, guiOnePlayer, Configuration.CATEGORY_GENERAL,
+				"Allow only one player to open a GUI at a time.");
+		craftingUnitBlockYOnly = readBoolean(config, "craftingUnitBlockYOnly", CATEGORY_OTHER, craftingUnitBlockYOnly, Configuration.CATEGORY_GENERAL,
+				"Require crafting multiblocks to be arranged vertically.");
+		doubleChestDupeFix = readBoolean(config, "doubleChestDupeFix", CATEGORY_OTHER, doubleChestDupeFix, Configuration.CATEGORY_GENERAL,
+				"Fix storage-bus duplication involving double chests.");
+		globalChunkDupeFix = readBoolean(config, "globalChunkDupeFix", CATEGORY_OTHER, globalChunkDupeFix, Configuration.CATEGORY_GENERAL,
+				"Enable the global chunk unload duplication fix.");
+		denySplitCraftingUnitsByChunks = readBoolean(config, "denySplitCraftingUnitsByChunks", CATEGORY_OTHER, denySplitCraftingUnitsByChunks, Configuration.CATEGORY_GENERAL,
+				"Prevent crafting multiblocks from spanning multiple chunks.");
+		chestDriveDenyAutoInsertExtract = readBoolean(config, "chestDriveDenyAutoInsertExtract", CATEGORY_OTHER, chestDriveDenyAutoInsertExtract, Configuration.CATEGORY_GENERAL,
+				"Prevent pipes and buses from inserting into or extracting from ME chests and drives.");
+
+		maxTimesToCraft = readInt(config, "maxTimesToCraft", CATEGORY_PERFORMANCE, maxTimesToCraft, 1, Integer.MAX_VALUE, Configuration.CATEGORY_GENERAL,
+				"Maximum crafting attempts for one Crafting Terminal click.");
+		craftTermCooldown = readInt(config, "craftTermCooldown", CATEGORY_PERFORMANCE, craftTermCooldown, 0, Integer.MAX_VALUE, Configuration.CATEGORY_GENERAL,
+				"Cooldown, in ticks, between Crafting Terminal attempts.");
+		useHybridItemList = readBoolean(config, "useHybridItemList", CATEGORY_PERFORMANCE, useHybridItemList, Configuration.CATEGORY_GENERAL,
+				"Use the hybrid ItemList implementation (may be unsafe).");
+		optimizeNetworkPostChange = readBoolean(config, "optimizeNetworkPostChange", CATEGORY_PERFORMANCE, optimizeNetworkPostChange, Configuration.CATEGORY_GENERAL,
+				"Optimize ME network content updates (may be unsafe).");
+		preventCopyOnWriteNetworkList = readBoolean(config, "preventCopyOnWriteNetworkList", CATEGORY_PERFORMANCE, preventCopyOnWriteNetworkList, Configuration.CATEGORY_GENERAL,
+				"Avoid copying NetworkList when possible (may be unsafe).");
+		optimizeEnergyGridCache = readBoolean(config, "optimizeEnergyGridCache", CATEGORY_PERFORMANCE, optimizeEnergyGridCache, Configuration.CATEGORY_GENERAL,
+				"Optimize energy grid cache processing.");
+		speculativeOptimizations = readBoolean(config, "speculativeOptimizations", CATEGORY_PERFORMANCE, speculativeOptimizations, Configuration.CATEGORY_GENERAL,
+				"Enable speculative optimizations; unusual setups may behave differently.");
+		disableRecipeFallback = readBoolean(config, "disableRecipeFallback", CATEGORY_PERFORMANCE, disableRecipeFallback, CATEGORY_PERFORMANCE,
+				"Disable fallback recipe matching in Molecular Assemblers.");
+
+		fixCraftGridUpdating = readBoolean(config, "fixCraftGridUpdating", CATEGORY_OTHER_STRICT, fixCraftGridUpdating, Configuration.CATEGORY_GENERAL,
+				"Enable the experimental crafting-grid update fix.");
+		fixNetworkListenersConcurrency = readBoolean(config, "fixNetworkListenersConcurrency", CATEGORY_OTHER_STRICT, fixNetworkListenersConcurrency, Configuration.CATEGORY_GENERAL,
+				"Fix concurrent modification while updating NetworkMonitor listeners.");
+		strictReadOnlyCollection = readBoolean(config, "strictReadOnlyCollection", CATEGORY_OTHER_STRICT, strictReadOnlyCollection, Configuration.CATEGORY_GENERAL,
+				"Enforce the ReadOnlyCollection contract strictly.");
+		gridProfiling = readBoolean(config, "gridProfiling", CATEGORY_DEBUG, gridProfiling, CATEGORY_DEBUG,
+				"Enable ME grid profiling with /ae2 gridperf.");
+
+		if (config.hasChanged())
+			config.save();
+	}
+
+	private static boolean readBoolean(Configuration config, String name, String category, boolean defaultValue, String oldCategory, String comment)
+	{
+		migrate(config, name, category, name, oldCategory);
+		return config.getBoolean(name, category, defaultValue, comment);
+	}
+
+	private static int readInt(Configuration config, String name, String category, int defaultValue, int min, int max, String oldCategory, String comment)
+	{
+		migrate(config, name, category, name, oldCategory);
+		return config.getInt(name, category, defaultValue, min, max, comment);
+	}
+
+	private static float readFloat(Configuration config, String name, String category, float defaultValue, float min, float max, String oldCategory, String comment)
+	{
+		migrate(config, name, category, name, oldCategory);
+		return config.getFloat(name, category, defaultValue, min, max, comment);
+	}
+
+	private static String readString(Configuration config, String name, String category, String defaultValue, String oldName, String oldCategory, String comment)
+	{
+		migrate(config, name, category, oldName.isEmpty() ? name : oldName, oldCategory);
+		return config.getString(name, category, defaultValue, comment);
+	}
+
+	private static void readList(Configuration config, String name, String category, AEItemBlockList list, String oldName, String oldCategory)
+	{
+		migrate(config, name, category, oldName, oldCategory);
+		String[] values = config.getStringList(name, category, list.getRaw().toArray(new String[0]), "Registry names, optionally followed by @metadata.");
+		list.clear();
+		list.addRaw(Arrays.asList(values));
+	}
+
+	private static void migrate(Configuration config, String newName, String newCategory, String oldName, String oldCategory)
+	{
+		if (newName.equalsIgnoreCase(oldName) && newCategory.equalsIgnoreCase(oldCategory))
+			return;
+		if (config.hasKey(newCategory, newName) || !config.hasKey(oldCategory, oldName))
+			return;
+
+		ConfigCategory source = config.getCategory(oldCategory);
+		Property property = source.remove(oldName);
+		if (property == null)
+			return;
+
+		property.setName(newName);
+		config.getCategory(newCategory).put(newName, property);
 	}
 }

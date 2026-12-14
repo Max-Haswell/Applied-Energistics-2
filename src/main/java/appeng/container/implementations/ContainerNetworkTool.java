@@ -24,7 +24,7 @@ import appeng.container.guisync.GuiSync;
 import appeng.container.slot.SlotRestrictedInput;
 import appeng.items.tools.ToolNetworkTool;
 import appeng.util.Platform;
-import com.gamerforea.eventhelper.util.ItemInventoryValidator;
+import appeng.util.ItemInventoryValidator;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.inventory.Slot;

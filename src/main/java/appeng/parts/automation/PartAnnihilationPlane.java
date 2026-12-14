@@ -49,7 +49,6 @@ import appeng.util.item.AEItemStack;
 import com.gamerforea.ae.EventConfig;
 import com.gamerforea.ae.FakePlayerContainerUpgradeableHost;
 import com.gamerforea.ae.ModUtils;
-import com.gamerforea.eventhelper.fake.FakePlayerContainer;
 import com.google.common.collect.Lists;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
@@ -84,7 +83,7 @@ public class PartAnnihilationPlane extends PartBasicState implements IGridTickab
 	private boolean breaking = false;
 
 	// TODO gamerforEA code start
-	public final FakePlayerContainer fake = new FakePlayerContainerUpgradeableHost(ModUtils.NEXUS_FACTORY.getProfile(), this);
+	public final FakePlayerContainerUpgradeableHost fake = new FakePlayerContainerUpgradeableHost(ModUtils.DEFAULT_PROFILE, this);
 
 	@Override
 	public void onPlacement(final EntityPlayer player, final ItemStack held, final ForgeDirection side)

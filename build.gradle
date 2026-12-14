@@ -28,7 +28,20 @@ repositories {
 
 apply plugin: 'forge'
 
-[compileJava, compileTestJava]*.options*.encoding = 'UTF-8'
+sourceSets {
+	server {
+		java.srcDirs = ['src/server/java']
+		compileClasspath += sourceSets.main.output
+		runtimeClasspath += sourceSets.main.output
+	}
+}
+
+configurations {
+	serverCompile.extendsFrom compile
+	serverRuntime.extendsFrom runtime
+}
+
+[compileJava, compileTestJava, compileServerJava]*.options*.encoding = 'UTF-8'
 
 version = "rv3-beta-6"
 group= "appeng"
@@ -38,6 +51,9 @@ sourceCompatibility = targetCompatibility = '1.8'
 compileJava {
 	sourceCompatibility = targetCompatibility = '1.8'
 }
+compileServerJava {
+	sourceCompatibility = targetCompatibility = '1.8'
+}
 
 minecraft {
 	version = "1.7.10-10.13.4.1614-1.7.10"
@@ -45,7 +61,8 @@ minecraft {
 }
 
 dependencies {
-	compile fileTree(dir: 'lib', include: 'EventHelper-*-dev.jar')
+	// EventHelper is on the server variant's compile classpath only.
+	serverCompile fileTree(dir: 'lib', include: 'EventHelper-*-dev.jar')
 	// GTNH's CodeChickenCore bundles CodeChickenLib.
 	compile fileTree(dir: 'lib', include: 'CodeChickenCore-*-dev.jar')
 	compile name: 'NotEnoughItems-1.7.10-1.0.5.120-dev'
@@ -61,11 +78,33 @@ dependencies {
 }
 
 jar {
+	classifier = 'client'
 	manifest {
 		attributes 'FMLCorePlugin': 'appeng.transformer.AppEngCore'
 		attributes 'FMLCorePluginContainsFMLMod': 'true'
-    }
+	}
 
 	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 	from zipTree('lib/' + archivesBaseName + '-' + version + '.jar')
+}
+
+task serverJar(type: Jar) {
+	classifier = 'server'
+	from sourceSets.main.output
+	from sourceSets.server.output
+	from zipTree('lib/' + archivesBaseName + '-' + version + '.jar')
+	manifest {
+		attributes 'FMLCorePlugin': 'appeng.transformer.AppEngCore'
+		attributes 'FMLCorePluginContainsFMLMod': 'true'
+	}
+	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+assemble.dependsOn serverJar
+
+afterEvaluate {
+	def reobfTask = tasks.getByName('reobf')
+	reobfTask.reobf(tasks.getByName('serverJar')) { artifactSpec ->
+		artifactSpec.classpath = sourceSets.server.compileClasspath
+	}
 }

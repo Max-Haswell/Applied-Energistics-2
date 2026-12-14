@@ -30,7 +30,7 @@ import appeng.api.networking.security.ISecurityProvider;
 import appeng.core.worlddata.WorldData;
 import appeng.me.GridNode;
 import com.gamerforea.ae.EventConfig;
-import com.gamerforea.eventhelper.util.EventUtils;
+import appeng.integration.EventHelperHooks;
 import com.google.common.base.Preconditions;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.entity.player.EntityPlayer;
@@ -148,7 +148,7 @@ public class SecurityCache implements ISecurityGrid
 		final GameProfile profile = player.getGameProfile();
 
 		// TODO gamerforEA code start
-		if (EventUtils.hasPermission(player, EventConfig.securityBypassPermission))
+		if (EventHelperHooks.hasPermission(player, EventConfig.securityBypassPermission))
 			return true;
 		// TODO gamerforEA code end
 

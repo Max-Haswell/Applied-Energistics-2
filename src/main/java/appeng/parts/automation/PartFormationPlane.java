@@ -48,7 +48,6 @@ import appeng.util.prioitylist.PrecisePriorityList;
 import com.gamerforea.ae.EventConfig;
 import com.gamerforea.ae.FakePlayerContainerUpgradeableHost;
 import com.gamerforea.ae.ModUtils;
-import com.gamerforea.eventhelper.fake.FakePlayerContainer;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import net.minecraft.client.renderer.RenderBlocks;
@@ -79,7 +78,7 @@ public class PartFormationPlane extends PartUpgradeable
 	private boolean blocked = false;
 
 	// TODO gamerforEA code start
-	public final FakePlayerContainer fake = new FakePlayerContainerUpgradeableHost(ModUtils.NEXUS_FACTORY.getProfile(), this);
+	public final FakePlayerContainerUpgradeableHost fake = new FakePlayerContainerUpgradeableHost(ModUtils.DEFAULT_PROFILE, this);
 
 	@Override
 	public void onPlacement(final EntityPlayer player, final ItemStack held, final ForgeDirection side)

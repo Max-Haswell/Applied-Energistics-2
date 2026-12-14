@@ -21,6 +21,7 @@ package appeng.fmp;
 import appeng.block.AEBaseItemBlock;
 import appeng.core.sync.network.NetworkHandler;
 import appeng.core.sync.packets.PacketMultiPart;
+import appeng.integration.EventHelperHooks;
 import appeng.integration.modules.helpers.FMPPacketEvent;
 import codechicken.lib.packet.PacketCustom;
 import codechicken.lib.raytracer.RayTracer;
@@ -28,7 +29,6 @@ import codechicken.lib.vec.BlockCoord;
 import codechicken.lib.vec.Vector3;
 import codechicken.multipart.TMultiPart;
 import codechicken.multipart.TileMultipart;
-import com.gamerforea.eventhelper.util.EventUtils;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockFence;
@@ -100,7 +100,7 @@ public class FMPEvent
 		if (!world.isRemote)
 		{
 			// TODO gamerforEA code start
-			if (EventUtils.cantBreak(player, tile.xCoord, tile.yCoord, tile.zCoord))
+			if (EventHelperHooks.cantBreak(player, tile.xCoord, tile.yCoord, tile.zCoord))
 				return false;
 			// TODO gamerforEA code end
 

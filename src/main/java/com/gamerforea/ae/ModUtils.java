@@ -5,28 +5,74 @@ import appeng.api.networking.storage.IStackWatcherHost;
 import appeng.api.storage.StorageChannel;
 import appeng.api.storage.data.IAEStack;
 import appeng.api.storage.data.IItemList;
-import com.gamerforea.eventhelper.nexus.ModNexus;
-import com.gamerforea.eventhelper.nexus.ModNexusFactory;
-import com.gamerforea.eventhelper.nexus.NexusUtils;
 import com.google.common.base.Objects;
+import com.mojang.authlib.GameProfile;
+import cpw.mods.fml.common.FMLCommonHandler;
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
+import net.minecraft.world.WorldServer;
+import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.FakePlayer;
+import net.minecraftforge.event.world.WorldEvent;
 
 import java.lang.reflect.Method;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.WeakHashMap;
 
-@ModNexus(name = "AppEng", uuid = "2c6e6150-dcf8-4e8c-a6e0-7ea1935eb0cf")
 public final class ModUtils
 {
 	public static final ThreadLocal<Boolean> IS_BLOCK_BREAKING = new ThreadLocal<>();
-	public static final ModNexusFactory NEXUS_FACTORY = NexusUtils.getFactory();
+	public static final GameProfile DEFAULT_PROFILE = new GameProfile(
+			UUID.fromString("2c6e6150-dcf8-4e8c-a6e0-7ea1935eb0cf"), "[AppEng]");
+	private static final Map<WorldServer, Map<GameProfile, FakePlayer>> FAKE_PLAYER_CACHE = new WeakHashMap<>();
 
-	public static FakePlayer getModFake(final World world)
+	static
 	{
-		return NEXUS_FACTORY.getFake(world);
+		MinecraftForge.EVENT_BUS.register(new WorldUnloadHandler());
+	}
+
+	private ModUtils()
+	{
+	}
+
+	public static FakePlayer getModFake(World world)
+	{
+		return getModFake(world, DEFAULT_PROFILE);
+	}
+
+	public static FakePlayer getModFake(World world, GameProfile profile)
+	{
+		if (!(world instanceof WorldServer))
+		{
+			if (FMLCommonHandler.instance().getMinecraftServerInstance() == null)
+				throw new IllegalStateException("No Minecraft server is available for an AE2 fake player");
+			world = FMLCommonHandler.instance().getMinecraftServerInstance().getEntityWorld();
+		}
+
+		WorldServer worldServer = (WorldServer) world;
+		synchronized (FAKE_PLAYER_CACHE)
+		{
+			Map<GameProfile, FakePlayer> players = FAKE_PLAYER_CACHE.get(worldServer);
+			if (players == null)
+			{
+				players = new HashMap<>();
+				FAKE_PLAYER_CACHE.put(worldServer, players);
+			}
+
+			FakePlayer fakePlayer = players.get(profile);
+			if (fakePlayer == null)
+			{
+				fakePlayer = new FakePlayer(worldServer, profile);
+				players.put(profile, fakePlayer);
+			}
+			return fakePlayer;
+		}
 	}
 
 	public static TileEntity safeCastToTileEntity(Object object)
@@ -41,7 +87,7 @@ public final class ModUtils
 
 	public static boolean needClearInvOnBreak()
 	{
-		return EventConfig.clearInvOnBreak && Objects.firstNonNull(ModUtils.IS_BLOCK_BREAKING.get(), Boolean.FALSE);
+		return EventConfig.clearInvOnBreak && Objects.firstNonNull(IS_BLOCK_BREAKING.get(), Boolean.FALSE);
 	}
 
 	public static void getInventoryContent(IInventory inventory, Collection<ItemStack> stacks, boolean clearInventory, boolean forceCopyStacks)
@@ -84,5 +130,18 @@ public final class ModUtils
 			return false;
 		}
 		return method.getDeclaringClass() == expectedClass;
+	}
+
+	private static final class WorldUnloadHandler
+	{
+		@SubscribeEvent
+		public void onWorldUnload(WorldEvent.Unload event)
+		{
+			if (event.world instanceof WorldServer)
+				synchronized (FAKE_PLAYER_CACHE)
+				{
+					FAKE_PLAYER_CACHE.remove((WorldServer) event.world);
+				}
+		}
 	}
 }

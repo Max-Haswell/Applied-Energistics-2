@@ -28,7 +28,7 @@ import appeng.core.worlddata.WorldData;
 import appeng.util.Platform;
 import com.gamerforea.ae.EventConfig;
 import com.gamerforea.ae.ModUtils;
-import com.gamerforea.eventhelper.util.EventUtils;
+import appeng.integration.EventHelperHooks;
 import net.minecraft.block.Block;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.ChunkPosition;
@@ -134,7 +134,7 @@ public class CachedPlane
 					if (te.xCoord >= minX && te.xCoord <= maxX && te.yCoord >= minY && te.yCoord <= maxY && te.zCoord >= minZ && te.zCoord <= maxZ)
 					{
 						// TODO gamerforEA code start
-						if (EventUtils.cantBreak(player, te.xCoord, te.yCoord, te.zCoord))
+						if (EventHelperHooks.cantBreak(player, te.xCoord, te.yCoord, te.zCoord))
 						{
 							this.myColumns[te.xCoord - minX][te.zCoord - minZ].setSkip(te.yCoord);
 							continue;
@@ -234,11 +234,11 @@ public class CachedPlane
 			return false;
 
 		player.worldObj = this.world;
-		boolean access = !EventUtils.cantBreak(player, x + this.x_offset, src_y, z + this.z_offset);
+		boolean access = !EventHelperHooks.cantBreak(player, x + this.x_offset, src_y, z + this.z_offset);
 		if (access)
 		{
 			player.worldObj = dst.world;
-			access = !EventUtils.cantBreak(player, x + dst.x_offset, dst_y, z + dst.z_offset);
+			access = !EventHelperHooks.cantBreak(player, x + dst.x_offset, dst_y, z + dst.z_offset);
 		}
 		return access;
 	}

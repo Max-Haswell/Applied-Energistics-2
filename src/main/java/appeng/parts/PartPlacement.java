@@ -36,7 +36,7 @@ import appeng.integration.abstraction.IImmibisMicroblocks;
 import appeng.util.LookDirection;
 import appeng.util.Platform;
 import com.gamerforea.ae.ModUtils;
-import com.gamerforea.eventhelper.util.EventUtils;
+import appeng.integration.EventHelperHooks;
 import com.google.common.base.Optional;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
@@ -72,7 +72,7 @@ public class PartPlacement
 			return false;
 
 		// TODO gamerforEA code start
-		if (EventUtils.cantBreak(player, x, y, z))
+		if (EventHelperHooks.cantBreak(player, x, y, z))
 			return false;
 		// TODO gamerforEA code end
 

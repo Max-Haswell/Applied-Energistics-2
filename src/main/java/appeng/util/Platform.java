@@ -47,6 +47,7 @@ import appeng.core.stats.Stats;
 import appeng.core.sync.GuiBridge;
 import appeng.core.sync.GuiHostType;
 import appeng.hooks.TickHandler;
+import appeng.integration.EventHelperHooks;
 import appeng.integration.IntegrationRegistry;
 import appeng.integration.IntegrationType;
 import appeng.me.GridAccessException;
@@ -58,8 +59,6 @@ import appeng.util.item.OreHelper;
 import appeng.util.item.OreReference;
 import appeng.util.prioitylist.IPartitionList;
 import buildcraft.api.tools.IToolWrench;
-import com.gamerforea.eventhelper.EventHelper;
-import com.gamerforea.eventhelper.util.EventUtils;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.ModContainer;
@@ -350,7 +349,7 @@ public class Platform
 	public static boolean hasPermissions(final DimensionalCoord dc, final EntityPlayer player)
 	{
 		// TODO gamerforEA code start
-		if (!hasPermissionsBypass && EventUtils.cantBreak(player, dc.x, dc.y, dc.z))
+		if (!hasPermissionsBypass && EventHelperHooks.cantBreak(player, dc.x, dc.y, dc.z))
 			return false;
 		// TODO gamerforEA code end
 
@@ -869,7 +868,7 @@ public class Platform
 		if (eq != null)
 		{
 			// TODO gamerforEA code start
-			if (EventUtils.cantBreak(player, x, y, z))
+			if (EventHelperHooks.cantBreak(player, x, y, z))
 				return false;
 			// TODO gamerforEA code end
 
@@ -1446,8 +1445,8 @@ public class Platform
 					}
 					catch (Exception e)
 					{
-						if (EventHelper.debug)
-							e.printStackTrace();
+						if (EventHelperHooks.isDebugEnabled())
+							AELog.debug(e);
 						return 0;
 					}
 					// TODO gamerforEA code end
