@@ -37,16 +37,24 @@ DEPENDENCIES = (
         "cleanup_patterns": ("appliedenergistics2-rv3-beta-*.jar", "appliedenergistics2-*-rv3-beta-*.jar"),
     },
     {
-        "name": "GTNHLib (required by GTNH AE2)",
+        "name": "CodeChickenLib (required by compatible GTNH AE2)",
+        "owner": "GTNH-Museum",
+        "repository": "CodeChickenLib",
+        "tag_prefix": "1.1.5.3",
+        "fixed_release_tag": "1.1.5.3",
+        "artifact_asset": re.compile(r"^CodeChickenLib-1\.7\.10-1\.1\.5\.3-dev\.jar$"),
+        "source_asset": re.compile(r"^CodeChickenLib-1\.7\.10-1\.1\.5\.3-sources\.jar$"),
+        "cleanup_patterns": ("CodeChickenLib-*-dev.jar", "CodeChickenLib-*-sources.jar"),
+    },
+    {
+        "name": "GT5-Unofficial API (required by compatible GTNH AE2)",
         "owner": "GTNewHorizons",
-        "repository": "GTNHLib",
-        "tag_prefix": "0.",
-        "artifact_asset": re.compile(r"^gtnhlib-.+-dev\.jar$"),
-        "source_asset": re.compile(r"^gtnhlib-.+-sources\.jar$"),
-        "additional_required_assets": {
-            "runtime": re.compile(r"^gtnhlib-\d+\.\d+\.\d+\.jar$")
-        },
-        "cleanup_patterns": ("gtnhlib-*.jar",),
+        "repository": "GT5-Unofficial",
+        "tag_prefix": "5.09.40.34",
+        "fixed_release_tag": "5.09.40.34",
+        "artifact_asset": re.compile(r"^gregtech-1\.7\.10-5\.09\.40\.34-dev\.jar$"),
+        "source_asset": re.compile(r"^gregtech-1\.7\.10-5\.09\.40\.34-sources\.jar$"),
+        "cleanup_patterns": ("gregtech-1.7.10-*-dev.jar", "gregtech-1.7.10-*-sources.jar"),
     },
     {
         "name": "EventHelper",
@@ -264,6 +272,17 @@ def latest_release(dependency):
     owner = dependency["owner"]
     repository = dependency["repository"]
     api_root = f"https://api.github.com/repos/{owner}/{repository}/releases"
+
+    fixed_tag = dependency.get("fixed_release_tag")
+    if fixed_tag is not None:
+        encoded_tag = urllib.parse.quote(fixed_tag, safe="")
+        release = fetch_json(f"{api_root}/tags/{encoded_tag}", dependency["name"])
+        assets = release_assets(dependency, release)
+        if assets is None:
+            raise RuntimeError(
+                f"Pinned {dependency['name']} release {fixed_tag!r} lacks the required JAR assets"
+            )
+        return release["tag_name"], assets
 
     # Prefer GitHub's marked latest release when it contains the right target
     # artifact. Mekanism CE also publishes 1.12.2, so it falls back to the newest

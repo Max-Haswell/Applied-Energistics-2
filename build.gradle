@@ -62,7 +62,7 @@ minecraft {
 
 def gtnhAe2DevJar = fileTree(dir: 'lib', include: ['appliedenergistics2-rv3-beta-*-GTNH-dev.jar', 'appliedenergistics2-*-rv3-beta-*-GTNH-dev.jar']).singleFile
 def gtnhAe2RuntimeJar = fileTree(dir: 'lib', include: ['appliedenergistics2-rv3-beta-*-GTNH.jar', 'appliedenergistics2-*-rv3-beta-*-GTNH.jar']).singleFile
-def gtnhlibDevJar = fileTree(dir: 'lib', include: 'gtnhlib-*-dev.jar').singleFile
+
 
 dependencies {
 	// EventHelper is only used by the server variant.
@@ -70,14 +70,15 @@ dependencies {
 
 	// GTNH updates these compatible 1.7.10 APIs before every build.
 	compile fileTree(dir: 'lib', include: 'CodeChickenCore-*-dev.jar')
+	compile fileTree(dir: 'lib', include: 'CodeChickenLib-*-dev.jar')
 	compile fileTree(dir: 'lib', include: 'NotEnoughItems-*-dev.jar')
+	compile fileTree(dir: 'lib', include: 'gregtech-1.7.10-*-dev.jar')
 	compile fileTree(dir: 'lib', include: 'ForgeMultipart-*-dev.jar')
 	compile fileTree(dir: 'lib', include: 'Waila-*-dev.jar')
 	compile fileTree(dir: 'lib', include: 'buildcraft-*-dev.jar')
 	compile fileTree(dir: 'lib', include: 'Industrial.Craft.2-v2.*-dev.jar')
 	compile fileTree(dir: 'lib', include: 'Mekanism-Community-Edition-1.7.10-*-API.jar')
 	compile files(gtnhAe2DevJar)
-	compile files(gtnhlibDevJar)
 
 	compile name: 'CoFHCore-[1.7.10]3.1.4-329-dev'
 

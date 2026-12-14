@@ -511,6 +511,12 @@ public class AEBaseTile extends TileEntity implements IOrientable, ICommonTile, 
 		return this.customName != null && !this.customName.isEmpty();
 	}
 
+	@Override
+	public void setCustomName(final String name)
+	{
+		this.customName = name;
+	}
+
 	public void securityBreak()
 	{
 		this.worldObj.func_147480_a(this.xCoord, this.yCoord, this.zCoord, true);

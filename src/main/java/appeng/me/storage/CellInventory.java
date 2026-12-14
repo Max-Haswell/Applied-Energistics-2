@@ -526,6 +526,12 @@ public class CellInventory implements ICellInventory
 	}
 
 	@Override
+	public String getOreFilter()
+	{
+		return this.cellType.getOreFilter(this.cellItem);
+	}
+
+	@Override
 	public IInventory getConfigInventory()
 	{
 		return this.cellType.getConfigInventory(this.cellItem);
