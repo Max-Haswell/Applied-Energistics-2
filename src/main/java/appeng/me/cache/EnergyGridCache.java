@@ -64,6 +64,8 @@ public class EnergyGridCache implements IEnergyGrid
 	 */
 	private boolean publicHasPower = false;
 	private boolean hasPower = true;
+	private boolean infinite = false;
+	private boolean updateInfinite = false;
 	private long ticksSinceHasPowerChange = 900;
 	/**
 	 * excess power in the system.
@@ -134,6 +136,9 @@ public class EnergyGridCache implements IEnergyGrid
 			}
 		}
 
+		if (this.updateInfinite)
+			this.updateInfinite();
+
 		this.avgDrainPerTick *= (this.AvgLength - 1) / this.AvgLength;
 		this.avgInjectionPerTick *= (this.AvgLength - 1) / this.AvgLength;
 
@@ -146,7 +151,9 @@ public class EnergyGridCache implements IEnergyGrid
 		// power information.
 		boolean currentlyHasPower;
 
-		if (this.drainPerTick > 0.0001)
+		if (this.infinite)
+			currentlyHasPower = true;
+		else if (this.drainPerTick > 0.0001)
 		{
 			final double drained = this.extractAEPower(this.getIdlePowerUsage(), Actionable.MODULATE, PowerMultiplier.CONFIG);
 			currentlyHasPower = drained >= this.drainPerTick - 0.001;
@@ -459,6 +466,51 @@ public class EnergyGridCache implements IEnergyGrid
 		return required;
 	}
 
+	@Override
+	public void setHasInfiniteStore(final boolean infinite)
+	{
+		this.updateInfinite = false;
+		this.infinite = infinite;
+	}
+
+	@Override
+	public boolean getHasInfiniteStore()
+	{
+		return this.infinite;
+	}
+
+	@Override
+	public boolean calculateInfiniteStore(boolean currentInfinite, final Set<IEnergyGrid> seen)
+	{
+		if (!seen.add(this))
+			return currentInfinite;
+
+		if (!currentInfinite)
+		{
+			for (final IAEPowerStorage provider : this.providers)
+			{
+				if (provider.isInfinite())
+				{
+					currentInfinite = true;
+					break;
+				}
+			}
+		}
+
+		for (final IEnergyGridProvider provider : this.energyGridProviders)
+			currentInfinite |= provider.calculateInfiniteStore(currentInfinite, seen);
+
+		return currentInfinite;
+	}
+
+	private void updateInfinite()
+	{
+		final Set<IEnergyGrid> grids = new HashSet<>();
+		final boolean hasInfiniteStore = this.calculateInfiniteStore(false, grids);
+		for (final IEnergyGrid grid : grids)
+			grid.setHasInfiniteStore(hasInfiniteStore);
+	}
+
 	private double simulateExtract(double extractedPower, final double amt)
 	{
 		final Iterator<IAEPowerStorage> it = this.providers.iterator();
@@ -582,7 +634,10 @@ public class EnergyGridCache implements IEnergyGrid
 	public void removeNode(final IGridNode node, final IGridHost machine)
 	{
 		if (machine instanceof IEnergyGridProvider)
+		{
 			this.energyGridProviders.remove(machine);
+			this.updateInfinite = true;
+		}
 
 		// idle draw.
 		final GridNode gridNode = (GridNode) node;
@@ -608,6 +663,8 @@ public class EnergyGridCache implements IEnergyGrid
 
 				this.providers.remove(machine);
 				this.requesters.remove(machine);
+				if (ps.isInfinite())
+					this.updateInfinite = true;
 			}
 		}
 
@@ -634,7 +691,10 @@ public class EnergyGridCache implements IEnergyGrid
 	public void addNode(final IGridNode node, final IGridHost machine)
 	{
 		if (machine instanceof IEnergyGridProvider)
+		{
 			this.energyGridProviders.add((IEnergyGridProvider) machine);
+			this.updateInfinite |= !this.infinite;
+		}
 
 		// idle draw...
 		final GridNode gridNode = (GridNode) node;
@@ -662,6 +722,8 @@ public class EnergyGridCache implements IEnergyGrid
 
 				if (current < max && ps.getPowerFlow() != AccessRestriction.READ)
 					this.requesters.add(ps);
+				if (ps.isInfinite())
+					this.updateInfinite = true;
 			}
 		}
 
@@ -679,6 +741,7 @@ public class EnergyGridCache implements IEnergyGrid
 	@Override
 	public void onSplit(final IGridStorage storageB)
 	{
+		this.updateInfinite = true;
 		this.extra /= 2;
 		storageB.dataObject().setDouble("extraEnergy", this.extra);
 	}
@@ -686,6 +749,7 @@ public class EnergyGridCache implements IEnergyGrid
 	@Override
 	public void onJoin(final IGridStorage storageB)
 	{
+		this.updateInfinite = true;
 		this.extra += storageB.dataObject().getDouble("extraEnergy");
 	}
 

@@ -18,7 +18,12 @@
 
 package appeng.tile.storage;
 
+import static appeng.util.item.AEItemStackType.ITEM_STACK_TYPE;
+
+import com.google.common.base.Optional;
+
 import appeng.api.AEApi;
+import appeng.api.config.Upgrades;
 import appeng.api.implementations.tiles.IChestOrDrive;
 import appeng.api.networking.GridFlags;
 import appeng.api.networking.events.MENetworkCellArrayUpdate;
@@ -29,13 +34,22 @@ import appeng.api.networking.security.BaseActionSource;
 import appeng.api.networking.security.MachineSource;
 import appeng.api.networking.storage.IStorageGrid;
 import appeng.api.storage.ICellHandler;
+import appeng.api.storage.ICellInventory;
+import appeng.api.storage.ICellInventoryHandler;
+import appeng.api.storage.ICellWorkbenchItem;
 import appeng.api.storage.IMEInventory;
 import appeng.api.storage.IMEInventoryHandler;
+import appeng.api.storage.ISaveProvider;
 import appeng.api.storage.StorageChannel;
 import appeng.api.storage.data.IAEItemStack;
+import appeng.api.storage.data.IAEStack;
+import appeng.api.storage.data.IAEStackType;
 import appeng.api.util.AECableType;
 import appeng.api.util.DimensionalCoord;
 import appeng.helpers.IPriorityHost;
+import appeng.items.AEBaseCell;
+import appeng.items.materials.ItemMultiMaterial;
+import appeng.items.storage.ItemBasicStorageCell;
 import appeng.me.GridAccessException;
 import appeng.me.storage.DriveWatcher;
 import appeng.me.storage.MEInventoryHandler;
@@ -44,6 +58,7 @@ import appeng.tile.events.TileEventType;
 import appeng.tile.grid.AENetworkInvTile;
 import appeng.tile.inventory.AppEngInternalInventory;
 import appeng.tile.inventory.InvOperation;
+import appeng.util.IterationCounter;
 import appeng.util.Platform;
 import com.gamerforea.ae.EventConfig;
 import io.netty.buffer.ByteBuf;
@@ -401,5 +416,167 @@ public class TileDrive extends AENetworkInvTile implements IChestOrDrive, IPrior
 	public void saveChanges(final IMEInventory cellInventory)
 	{
 		this.worldObj.markTileEntityChunkModified(this.xCoord, this.yCoord, this.zCoord, this);
+	}
+
+	public static void partitionStorageCellToItemsOnCell(final ICellInventoryHandler handler)
+	{
+		if (handler == null)
+			return;
+
+		final ICellInventory cellInventory = handler.getCellInv();
+		if (cellInventory == null || cellInventory.getStoredItemTypes() == 0)
+			return;
+
+		int slot = 0;
+		for (final Object partitionStack : handler.getAvailableItems(
+				cellInventory.getStackType().createPrimitiveList(), IterationCounter.fetchNewId()))
+		{
+			final IAEStack<?> stack = ((IAEStack<?>) partitionStack).copy();
+			stack.setStackSize(1);
+			cellInventory.getConfigAEInventory().putAEStackInSlot(slot++, stack);
+		}
+		cellInventory.getConfigAEInventory().markDirty();
+	}
+
+	public static void unpartitionStorageCell(final ICellInventoryHandler handler)
+	{
+		if (handler == null)
+			return;
+
+		final ICellInventory cellInventory = handler.getCellInv();
+		if (cellInventory == null)
+			return;
+
+		for (int slot = 0; slot < cellInventory.getConfigAEInventory().getSizeInventory(); slot++)
+			cellInventory.getConfigAEInventory().putAEStackInSlot(slot, null);
+		cellInventory.getConfigAEInventory().markDirty();
+	}
+
+	public static boolean applyStickyCardToItemStorageCell(final ICellHandler cellHandler, final ItemStack cell,
+			final ISaveProvider host, final ICellWorkbenchItem cellItem)
+	{
+		if (cellHandler == null || cell == null || cellItem == null)
+			return false;
+
+		final IAEStackType<?> stackType = cell.getItem() instanceof AEBaseCell
+				? ((AEBaseCell) cell.getItem()).getStackType()
+				: ITEM_STACK_TYPE;
+		final IMEInventoryHandler<?> inventory = cellHandler.getCellInventory(cell, host, stackType);
+		if (!(inventory instanceof ICellInventoryHandler))
+			return false;
+
+		final ICellInventory cellInventory = ((ICellInventoryHandler) inventory).getCellInv();
+		if (cellInventory == null || cellInventory.getStoredItemTypes() <= 0)
+			return false;
+
+		final IInventory upgrades = cellItem.getUpgradesInventory(cell);
+		int freeSlot = -1;
+		for (int slot = 0; slot < upgrades.getSizeInventory(); slot++)
+		{
+			final ItemStack upgrade = upgrades.getStackInSlot(slot);
+			if (freeSlot == -1 && upgrade == null)
+			{
+				freeSlot = slot;
+				continue;
+			}
+			if (upgrade != null && ItemMultiMaterial.instance.getType(upgrade) == Upgrades.STICKY)
+				return false;
+		}
+
+		if (freeSlot < 0)
+			return false;
+
+		final Optional<ItemStack> stickyCard = AEApi.instance().definitions().materials().cardSticky().maybeStack(1);
+		if (!stickyCard.isPresent())
+			return false;
+
+		upgrades.setInventorySlotContents(freeSlot, stickyCard.get());
+		return true;
+	}
+
+	@Override
+	public boolean toggleItemStorageCellLocking()
+	{
+		if (!this.isCached)
+			this.updateState();
+
+		boolean changed = false;
+		for (int slot = 0; slot < this.handlersBySlot.length; slot++)
+		{
+			final ICellHandler cellHandler = this.handlersBySlot[slot];
+			final ItemStack cell = this.inv.getStackInSlot(slot);
+			if (ItemBasicStorageCell.checkInvalidForLockingAndStickyCarding(cell, cellHandler))
+				continue;
+
+			final IAEStackType<?> stackType = cell.getItem() instanceof AEBaseCell
+					? ((AEBaseCell) cell.getItem()).getStackType()
+					: ITEM_STACK_TYPE;
+			final IMEInventoryHandler<?> inventory = cellHandler.getCellInventory(cell, this, stackType);
+			if (inventory instanceof ICellInventoryHandler)
+			{
+				final ICellInventoryHandler cellInventory = (ICellInventoryHandler) inventory;
+				if (ItemBasicStorageCell.cellIsPartitioned(cellInventory))
+					unpartitionStorageCell(cellInventory);
+				else
+					partitionStorageCellToItemsOnCell(cellInventory);
+				changed = true;
+			}
+		}
+
+		if (this.isCached)
+		{
+			this.isCached = false;
+			this.updateState();
+		}
+		try
+		{
+			this.getProxy().getGrid().postEvent(new MENetworkCellArrayUpdate());
+		}
+		catch (final GridAccessException ignored)
+		{
+		}
+		return changed;
+	}
+
+	@Override
+	public int applyStickyToItemStorageCells(final ItemStack cards)
+	{
+		if (cards == null || cards.stackSize <= 0)
+			return 0;
+		if (!this.isCached)
+			this.updateState();
+
+		int applied = 0;
+		for (int slot = 0; slot < this.handlersBySlot.length && applied < cards.stackSize; slot++)
+		{
+			final ICellHandler cellHandler = this.handlersBySlot[slot];
+			final ItemStack cell = this.inv.getStackInSlot(slot);
+			if (ItemBasicStorageCell.checkInvalidForLockingAndStickyCarding(cell, cellHandler))
+				continue;
+
+			if (cell.getItem() instanceof ICellWorkbenchItem)
+			{
+				if (applyStickyCardToItemStorageCell(cellHandler, cell, this,
+						(ICellWorkbenchItem) cell.getItem()))
+					applied++;
+			}
+		}
+
+		if (applied > 0)
+		{
+			if (this.isCached)
+			{
+				this.isCached = false;
+				this.updateState();
+			}
+			try
+			{
+				this.getProxy().getGrid().postEvent(new MENetworkCellArrayUpdate());
+			}
+			catch (final GridAccessException ignored)
+			{
+			}
+		}
+		return applied;
 	}
 }

@@ -313,11 +313,16 @@ public class ContainerCraftConfirm extends AEBaseContainer
 
 	public void startJob()
 	{
+		this.startJob(false);
+	}
+
+	public void startJob(final boolean followCraft)
+	{
 		GuiBridge originalGui = null;
 
 		final IActionHost ah = this.getActionHost();
 		if (ah instanceof WirelessTerminalGuiObject)
-			originalGui = GuiBridge.GUI_WIRELESS_TERM;
+			originalGui = GuiBridge.GUI_ME;
 
 		if (ah instanceof PartTerminal)
 			originalGui = GuiBridge.GUI_ME;
@@ -338,7 +343,9 @@ public class ContainerCraftConfirm extends AEBaseContainer
 			// TODO gamerforEA code end
 
 			final ICraftingGrid cc = grid.getCache(ICraftingGrid.class);
-			final ICraftingLink g = cc.submitJob(this.result, null, this.getSelectedCpu() == -1 ? null : this.cpus.get(this.getSelectedCpu()).getCpu(), true, this.getActionSrc());
+			final ICraftingLink g = cc.submitJob(this.result, null,
+					this.getSelectedCpu() == -1 ? null : this.cpus.get(this.getSelectedCpu()).getCpu(), true,
+					this.getActionSrc(), followCraft);
 			this.setAutoStart(false);
 			if (g != null && originalGui != null && this.getOpenContext() != null)
 			{

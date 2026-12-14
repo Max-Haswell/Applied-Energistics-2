@@ -414,7 +414,7 @@ public class PartStorageBus extends PartUpgradeable
 				{
 					this.checkInterfaceVsStorageBus(target, this.getSide().getOpposite());
 
-					this.handler = new MEInventoryHandler(inv, StorageChannel.ITEMS);
+						this.handler = new MEInventoryHandler(inv, inv.getStackType());
 
 					this.handler.setBaseAccess((AccessRestriction) this.getConfigManager().getSetting(Settings.ACCESS));
 					this.handler.setWhitelist(this.getInstalledUpgrades(Upgrades.INVERTER) > 0 ? IncludeExclude.BLACKLIST : IncludeExclude.WHITELIST);

@@ -33,6 +33,7 @@ import appeng.api.networking.security.MachineSource;
 import appeng.api.networking.security.PlayerSource;
 import appeng.api.networking.storage.IStorageGrid;
 import appeng.api.storage.data.IAEItemStack;
+import appeng.api.storage.data.IAEStack;
 import appeng.api.storage.data.IItemList;
 import appeng.api.util.DimensionalCoord;
 import appeng.core.AELog;
@@ -50,7 +51,7 @@ import java.util.Map;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
-public class CraftingJob implements Runnable, ICraftingJob
+public class CraftingJob implements Runnable, ICraftingJob<IAEItemStack>
 {
 	private static final String LOG_CRAFTING_JOB = "CraftingJob (%s) issued by %s requesting [%s] using %s bytes took %s ms";
 	private static final String LOG_MACHINE_SOURCE_DETAILS = "Machine[object=%s, %s]";
@@ -131,9 +132,9 @@ public class CraftingJob implements Runnable, ICraftingJob
 	}
 
 	@Override
-	public Future<ICraftingJob> schedule()
+	public Future<ICraftingJob<IAEItemStack>> schedule()
 	{
-		return CraftingGridCache.getCraftingPool().submit(this, this);
+		return CraftingGridCache.getCraftingPool().submit(this, (ICraftingJob<IAEItemStack>) this);
 	}
 
 	@Override
@@ -298,10 +299,11 @@ public class CraftingJob implements Runnable, ICraftingJob
 	}
 
 	@Override
-	public void populatePlan(final IItemList<IAEItemStack> plan)
+	@SuppressWarnings({ "rawtypes", "unchecked" })
+	public void populatePlan(final IItemList<IAEStack<?>> plan)
 	{
 		if (this.getTree() != null)
-			this.getTree().getPlan(plan);
+			this.getTree().getPlan((IItemList) plan);
 	}
 
 	@Override

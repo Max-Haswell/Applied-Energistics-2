@@ -18,6 +18,8 @@
 
 package appeng.tile.storage;
 
+import static appeng.util.item.AEItemStackType.ITEM_STACK_TYPE;
+
 import appeng.api.AEApi;
 import appeng.api.config.*;
 import appeng.api.implementations.tiles.IColorableTile;
@@ -38,6 +40,7 @@ import appeng.api.storage.data.IAEStack;
 import appeng.api.util.AEColor;
 import appeng.api.util.IConfigManager;
 import appeng.helpers.IPriorityHost;
+import appeng.items.storage.ItemBasicStorageCell;
 import appeng.me.GridAccessException;
 import appeng.me.storage.MEInventoryHandler;
 import appeng.tile.TileEvent;
@@ -207,7 +210,7 @@ public class TileChest extends AENetworkPowerTile
 		if (h == null)
 			return null;
 
-		final MEInventoryHandler ih = new MEInventoryHandler(h, h.getChannel());
+		final MEInventoryHandler ih = new MEInventoryHandler(h, h.getStackType());
 		ih.setPriority(this.priority);
 
 		final MEMonitorHandler<StackType> g = new ChestMonitorHandler<StackType>(ih);
@@ -758,6 +761,83 @@ public class TileChest extends AENetworkPowerTile
 	public void saveChanges(final IMEInventory cellInventory)
 	{
 		this.worldObj.markTileEntityChunkModified(this.xCoord, this.yCoord, this.zCoord, this);
+	}
+
+	@Override
+	public boolean toggleItemStorageCellLocking()
+	{
+		if (!this.isCached)
+		{
+			try
+			{
+				this.getHandler(StorageChannel.ITEMS);
+			}
+			catch (final ChestNoHandler ignored)
+			{
+			}
+		}
+
+		final ItemStack cell = this.inv.getStackInSlot(1);
+		if (ItemBasicStorageCell.checkInvalidForLockingAndStickyCarding(cell, this.cellHandler))
+			return false;
+
+		final IMEInventoryHandler<?> inventory = this.cellHandler.getCellInventory(cell, this, ITEM_STACK_TYPE);
+		if (inventory instanceof ICellInventoryHandler)
+		{
+			final ICellInventoryHandler cellInventory = (ICellInventoryHandler) inventory;
+			if (ItemBasicStorageCell.cellIsPartitioned(cellInventory))
+				TileDrive.unpartitionStorageCell(cellInventory);
+			else
+				TileDrive.partitionStorageCellToItemsOnCell(cellInventory);
+
+			try
+			{
+				this.getProxy().getGrid().postEvent(new MENetworkCellArrayUpdate());
+			}
+			catch (final GridAccessException ignored)
+			{
+			}
+		}
+		return true;
+	}
+
+	@Override
+	public int applyStickyToItemStorageCells(final ItemStack cards)
+	{
+		if (cards == null || cards.stackSize <= 0)
+			return 0;
+		if (!this.isCached)
+		{
+			try
+			{
+				this.getHandler(StorageChannel.ITEMS);
+			}
+			catch (final ChestNoHandler ignored)
+			{
+			}
+		}
+
+		final ItemStack cell = this.inv.getStackInSlot(1);
+		if (ItemBasicStorageCell.checkInvalidForLockingAndStickyCarding(cell, this.cellHandler))
+			return 0;
+
+		if (cell.getItem() instanceof ICellWorkbenchItem)
+		{
+			if (TileDrive.applyStickyCardToItemStorageCell(this.cellHandler, cell, this,
+					(ICellWorkbenchItem) cell.getItem()))
+			{
+				this.isCached = false;
+				try
+				{
+					this.getProxy().getGrid().postEvent(new MENetworkCellArrayUpdate());
+				}
+				catch (final GridAccessException ignored)
+				{
+				}
+				return 1;
+			}
+		}
+		return 0;
 	}
 
 	private static class ChestNoHandler extends Exception

@@ -20,6 +20,7 @@ package appeng.me.cache;
 
 import appeng.api.config.AccessRestriction;
 import appeng.api.config.Actionable;
+import appeng.api.config.CraftingAllow;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridHost;
 import appeng.api.networking.IGridNode;
@@ -31,6 +32,7 @@ import appeng.api.networking.events.MENetworkCraftingPatternChange;
 import appeng.api.networking.events.MENetworkEventSubscribe;
 import appeng.api.networking.events.MENetworkPostCacheConstruction;
 import appeng.api.networking.security.BaseActionSource;
+import appeng.api.networking.security.PlayerSource;
 import appeng.api.networking.storage.IStorageGrid;
 import appeng.api.storage.ICellProvider;
 import appeng.api.storage.IMEInventoryHandler;
@@ -431,6 +433,23 @@ public class CraftingGridCache
 	}
 
 	@Override
+	public ImmutableMap<IAEStack<?>, ImmutableList<ICraftingPatternDetails>> getCraftingMultiPatterns()
+	{
+		final ImmutableMap.Builder<IAEStack<?>, ImmutableList<ICraftingPatternDetails>> result = ImmutableMap.builder();
+		for (final Entry<IAEItemStack, ImmutableList<ICraftingPatternDetails>> entry : this.craftableItems.entrySet())
+			result.put(entry.getKey(), entry.getValue());
+		return result.build();
+	}
+
+	@Override
+	public ImmutableSet<IAEStack<?>> getEmitableItems()
+	{
+		final ImmutableSet.Builder<IAEStack<?>> result = ImmutableSet.builder();
+		result.addAll(this.emitableItems);
+		return result.build();
+	}
+
+	@Override
 	public ImmutableCollection<ICraftingPatternDetails> getCraftingFor(final IAEItemStack whatToCraft, final ICraftingPatternDetails details, final int slotIndex, final World world)
 	{
 		final ImmutableList<ICraftingPatternDetails> res = this.craftableItems.get(whatToCraft);
@@ -453,6 +472,15 @@ public class CraftingGridCache
 	}
 
 	@Override
+	public ImmutableCollection<ICraftingPatternDetails> getCraftingFor(final IAEStack<?> whatToCraft,
+			final ICraftingPatternDetails details, final int slotIndex, final World world)
+	{
+		if (!(whatToCraft instanceof IAEItemStack))
+			return ImmutableSet.of();
+		return this.getCraftingFor((IAEItemStack) whatToCraft, details, slotIndex, world);
+	}
+
+	@Override
 	public Future<ICraftingJob> beginCraftingJob(final World world, final IGrid grid, final BaseActionSource actionSrc, final IAEItemStack slotItem, final ICraftingCallback cb)
 	{
 		if (world == null || grid == null || actionSrc == null || slotItem == null)
@@ -464,13 +492,32 @@ public class CraftingGridCache
 	}
 
 	@Override
-	public ICraftingLink submitJob(final ICraftingJob job, final ICraftingRequester requestingMachine, final ICraftingCPU target, final boolean prioritizePower, final BaseActionSource src)
+	public Future<ICraftingJob> beginCraftingJob(final World world, final IGrid grid,
+			final BaseActionSource actionSrc, final IAEStack<?> slotItem, final ICraftingCallback cb)
+	{
+		if (slotItem == null)
+			throw new IllegalArgumentException("Invalid Crafting Job Request");
+		if (!(slotItem instanceof IAEItemStack))
+			throw new IllegalArgumentException("Only item stacks can be crafted by this crafting grid");
+		return this.beginCraftingJob(world, grid, actionSrc, (IAEItemStack) slotItem, cb);
+	}
+
+	@Override
+	public ICraftingLink submitJob(final ICraftingJob job, final ICraftingRequester requestingMachine,
+			final ICraftingCPU target, final boolean prioritizePower, final BaseActionSource src)
+	{
+		return this.submitJob(job, requestingMachine, target, prioritizePower, src, false);
+	}
+
+	@Override
+	public ICraftingLink submitJob(final ICraftingJob job, final ICraftingRequester requestingMachine,
+			final ICraftingCPU target, final boolean prioritizePower, final BaseActionSource src,
+			final boolean followCraft)
 	{
 		if (job.isSimulation())
 			return null;
 
 		CraftingCPUCluster cpuCluster = null;
-
 		if (target instanceof CraftingCPUCluster)
 			cpuCluster = (CraftingCPUCluster) target;
 
@@ -479,23 +526,37 @@ public class CraftingGridCache
 			final List<CraftingCPUCluster> validCpusClusters = new ArrayList<>();
 			for (final CraftingCPUCluster cpu : this.craftingCPUClusters)
 			{
-				if (cpu.isActive() && !cpu.isBusy() && cpu.getAvailableStorage() >= job.getByteTotal())
+				boolean canOrder = requestingMachine == null && cpu.isCraftingLinkStandalone() && cpu.isActive()
+						&& cpu.isBusy()
+						&& job.getOutput().isSameType((Object) cpu.getFinalMultiOutput())
+						&& cpu.getAvailableStorage() >= cpu.getUsedStorage() + job.getByteTotal();
+				canOrder |= cpu.isActive() && !cpu.isBusy() && cpu.getAvailableStorage() >= job.getByteTotal();
+
+				if (canOrder && src.isPlayer() && cpu.getCraftingAllowMode() != CraftingAllow.ONLY_NONPLAYER)
+					validCpusClusters.add(cpu);
+				else if (canOrder && !src.isPlayer()
+						&& cpu.getCraftingAllowMode() != CraftingAllow.ONLY_PLAYER)
 					validCpusClusters.add(cpu);
 			}
 
 			validCpusClusters.sort((firstCluster, nextCluster) -> {
+				if (firstCluster.isBusy() != nextCluster.isBusy())
+					return Boolean.compare(nextCluster.isBusy(), firstCluster.isBusy());
+
 				if (prioritizePower)
 				{
 					final int comparison = ItemSorters.compareLong(nextCluster.getCoProcessors(), firstCluster.getCoProcessors());
 					if (comparison != 0)
 						return comparison;
-					return ItemSorters.compareLong(nextCluster.getAvailableStorage(), firstCluster.getAvailableStorage());
+					final int storageComparison = ItemSorters.compareLong(nextCluster.getAvailableStorage(), firstCluster.getAvailableStorage());
+					return storageComparison != 0 ? storageComparison : nextCluster.getName().compareTo(firstCluster.getName());
 				}
 
 				final int comparison = ItemSorters.compareLong(firstCluster.getCoProcessors(), nextCluster.getCoProcessors());
 				if (comparison != 0)
 					return comparison;
-				return ItemSorters.compareLong(firstCluster.getAvailableStorage(), nextCluster.getAvailableStorage());
+				final int storageComparison = ItemSorters.compareLong(firstCluster.getAvailableStorage(), nextCluster.getAvailableStorage());
+				return storageComparison != 0 ? storageComparison : firstCluster.getName().compareTo(nextCluster.getName());
 			});
 
 			if (!validCpusClusters.isEmpty())
@@ -503,7 +564,12 @@ public class CraftingGridCache
 		}
 
 		if (cpuCluster != null)
-			return cpuCluster.submitJob(this.grid, job, src, requestingMachine);
+		{
+			final ICraftingLink submittedJob = cpuCluster.submitJob(this.grid, job, src, requestingMachine);
+			if (submittedJob != null && followCraft && src instanceof PlayerSource)
+				cpuCluster.togglePlayerFollowStatus(((PlayerSource) src).player.getCommandSenderName());
+			return submittedJob;
+		}
 
 		return null;
 	}
@@ -518,6 +584,18 @@ public class CraftingGridCache
 	public boolean canEmitFor(final IAEItemStack someItem)
 	{
 		return this.emitableItems.contains(someItem);
+	}
+
+	@Override
+	public boolean canEmitFor(final IAEStack<?> someItem)
+	{
+		return someItem instanceof IAEItemStack && this.canEmitFor((IAEItemStack) someItem);
+	}
+
+	@Override
+	public boolean isRequesting(final IAEStack<?> what)
+	{
+		return what instanceof IAEItemStack && this.isRequesting((IAEItemStack) what);
 	}
 
 	@Override

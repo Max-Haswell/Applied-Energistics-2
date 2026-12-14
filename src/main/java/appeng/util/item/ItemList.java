@@ -18,8 +18,11 @@
 
 package appeng.util.item;
 
+import static appeng.util.item.AEItemStackType.ITEM_STACK_TYPE;
+
 import appeng.api.config.FuzzyMode;
 import appeng.api.storage.data.IAEItemStack;
+import appeng.api.storage.data.IAEStackType;
 import appeng.api.storage.data.IItemList;
 import com.gamerforea.ae.EventConfig;
 import net.minecraftforge.oredict.OreDictionary;
@@ -301,4 +304,10 @@ public final class ItemList implements IItemList<IAEItemStack>
 		}
 	}
 	// TODO gamerforEA code end
+
+	@Override
+	public IAEStackType<IAEItemStack> getStackType()
+	{
+		return ITEM_STACK_TYPE;
+	}
 }

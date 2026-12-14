@@ -27,7 +27,7 @@ public class DriveWatcher<T extends IAEStack<T>> extends MEInventoryHandler<T> {
     private final IChestOrDrive cord;
 
     public DriveWatcher(final IMEInventory<T> i, final ItemStack is, final ICellHandler han, final IChestOrDrive cod) {
-        super(i, i.getChannel());
+        super(i, i.getStackType());
         this.is = is;
         this.handler = han;
         this.cord = cod;

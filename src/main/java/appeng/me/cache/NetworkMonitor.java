@@ -55,7 +55,7 @@ public class NetworkMonitor<T extends IAEStack<T>> implements IMEMonitor<T>
 	// TODO gamerforEA code replace, old code:
 	// private final Map<IMEMonitorHandlerReceiver<T>, Object> listeners = new HashMap<>();
 	private final boolean concurrencyListeners = EventConfig.fixNetworkListenersConcurrency;
-	private final Map<IMEMonitorHandlerReceiver<T>, Object> listeners = this.concurrencyListeners ? new ConcurrentHashMap<>() : new HashMap<>();
+	private final Map<IMEMonitorHandlerReceiver, Object> listeners = this.concurrencyListeners ? new ConcurrentHashMap<>() : new HashMap<>();
 
 	private static final Object DUMMY_VERIFICATION_TOKEN = new Object();
 	// TODO gamerforEA code end
@@ -73,7 +73,7 @@ public class NetworkMonitor<T extends IAEStack<T>> implements IMEMonitor<T>
 	}
 
 	@Override
-	public void addListener(final IMEMonitorHandlerReceiver<T> listener, Object verificationToken)
+	public void addListener(final IMEMonitorHandlerReceiver listener, Object verificationToken)
 	{
 		// TODO gamerforEA code start
 		Objects.requireNonNull(listener, "listener must not be null");
@@ -174,7 +174,7 @@ public class NetworkMonitor<T extends IAEStack<T>> implements IMEMonitor<T>
 	}
 
 	@Override
-	public void removeListener(final IMEMonitorHandlerReceiver<T> l)
+	public void removeListener(final IMEMonitorHandlerReceiver l)
 	{
 		this.listeners.remove(l);
 	}
@@ -200,7 +200,7 @@ public class NetworkMonitor<T extends IAEStack<T>> implements IMEMonitor<T>
 		return null;
 	}
 
-	private Iterator<Entry<IMEMonitorHandlerReceiver<T>, Object>> getListeners()
+	private Iterator<Entry<IMEMonitorHandlerReceiver, Object>> getListeners()
 	{
 		return this.listeners.entrySet().iterator();
 	}
@@ -223,12 +223,12 @@ public class NetworkMonitor<T extends IAEStack<T>> implements IMEMonitor<T>
 	private void notifyListenersOfChange(final Iterable<T> diff, final BaseActionSource src)
 	{
 		this.hasChanged = true;
-		final Iterator<Entry<IMEMonitorHandlerReceiver<T>, Object>> i = this.getListeners();
+		final Iterator<Entry<IMEMonitorHandlerReceiver, Object>> i = this.getListeners();
 
 		while (i.hasNext())
 		{
-			final Entry<IMEMonitorHandlerReceiver<T>, Object> o = i.next();
-			final IMEMonitorHandlerReceiver<T> receiver = o.getKey();
+			final Entry<IMEMonitorHandlerReceiver, Object> o = i.next();
+			final IMEMonitorHandlerReceiver receiver = o.getKey();
 			Object verificationToken = o.getValue();
 
 			// TODO gamerforEA code start
@@ -327,11 +327,11 @@ public class NetworkMonitor<T extends IAEStack<T>> implements IMEMonitor<T>
 	{
 		this.hasChanged = true;
 
-		final Iterator<Entry<IMEMonitorHandlerReceiver<T>, Object>> i = this.getListeners();
+		final Iterator<Entry<IMEMonitorHandlerReceiver, Object>> i = this.getListeners();
 		while (i.hasNext())
 		{
-			final Entry<IMEMonitorHandlerReceiver<T>, Object> o = i.next();
-			final IMEMonitorHandlerReceiver<T> receiver = o.getKey();
+			final Entry<IMEMonitorHandlerReceiver, Object> o = i.next();
+			final IMEMonitorHandlerReceiver receiver = o.getKey();
 			Object verificationToken = o.getValue();
 
 			// TODO gamerforEA code start

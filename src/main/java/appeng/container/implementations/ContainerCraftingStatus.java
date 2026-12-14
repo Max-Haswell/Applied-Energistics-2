@@ -117,7 +117,7 @@ public class ContainerCraftingStatus extends ContainerCraftingCPU
 
 		if (this.selectedCpu != -1)
 		{
-			if (this.cpus.get(this.selectedCpu).getCpu() != this.getMonitor())
+			if (this.cpus.get(this.selectedCpu).getCpu() != this.getCpu())
 				this.setCPU(this.cpus.get(this.selectedCpu).getCpu());
 		}
 		else

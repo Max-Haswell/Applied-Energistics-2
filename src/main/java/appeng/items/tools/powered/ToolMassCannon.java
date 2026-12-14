@@ -18,6 +18,8 @@
 
 package appeng.items.tools.powered;
 
+import static appeng.util.item.AEItemStackType.ITEM_STACK_TYPE;
+
 import appeng.api.AEApi;
 import appeng.api.config.Actionable;
 import appeng.api.config.FuzzyMode;
@@ -45,10 +47,12 @@ import appeng.hooks.DispenserMatterCannon;
 import appeng.hooks.TickHandler;
 import appeng.hooks.TickHandler.PlayerColor;
 import appeng.items.contents.CellConfig;
+import appeng.items.contents.CellConfigLegacy;
 import appeng.items.contents.CellUpgrades;
 import appeng.items.misc.ItemPaintBall;
 import appeng.items.tools.powered.powersink.AEBasePoweredItem;
 import appeng.me.storage.CellInventoryHandler;
+import appeng.tile.inventory.IAEStackInventory;
 import appeng.tile.misc.TilePaint;
 import appeng.util.Platform;
 import appeng.integration.EventHelperHooks;
@@ -426,6 +430,12 @@ public class ToolMassCannon extends AEBasePoweredItem implements IStorageCell
 
 	@Override
 	public IInventory getConfigInventory(final ItemStack is)
+	{
+		return new CellConfigLegacy(new CellConfig(is), ITEM_STACK_TYPE);
+	}
+
+	@Override
+	public IAEStackInventory getConfigAEInventory(final ItemStack is)
 	{
 		return new CellConfig(is);
 	}

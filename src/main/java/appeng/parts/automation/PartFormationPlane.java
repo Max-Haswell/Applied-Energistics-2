@@ -71,7 +71,7 @@ import java.util.List;
 public class PartFormationPlane extends PartUpgradeable
 		implements ICellContainer, IPriorityHost, IMEInventory<IAEItemStack>
 {
-	private final MEInventoryHandler myHandler = new MEInventoryHandler(this, StorageChannel.ITEMS);
+	private final MEInventoryHandler myHandler = new MEInventoryHandler(this, this.getStackType());
 	private final AppEngInternalAEInventory Config = new AppEngInternalAEInventory(this, 63);
 	private int priority = 0;
 	private boolean wasActive = false;

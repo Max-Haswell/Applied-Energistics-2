@@ -18,11 +18,14 @@
 
 package appeng.container;
 
+import com.glodblock.github.common.parts.PartFluidStorageBus;
+
 import appeng.api.AEApi;
-import appeng.api.config.Actionable;
 import appeng.api.config.SecurityPermissions;
 import appeng.api.implementations.guiobjects.IGuiItemObject;
 import appeng.api.networking.IGrid;
+import appeng.api.networking.IGridBlock;
+import appeng.api.networking.IGridHost;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.energy.IEnergyGrid;
 import appeng.api.networking.energy.IEnergySource;
@@ -32,24 +35,37 @@ import appeng.api.networking.security.ISecurityGrid;
 import appeng.api.networking.security.PlayerSource;
 import appeng.api.parts.IPart;
 import appeng.api.storage.IMEInventoryHandler;
+import appeng.api.storage.StorageChannel;
 import appeng.api.storage.data.IAEItemStack;
+import appeng.api.storage.data.IAEStack;
+import appeng.api.util.FlowSearchDTO;
+import appeng.api.util.ItemSearchDTO;
 import appeng.client.me.InternalSlotME;
 import appeng.client.me.SlotME;
 import appeng.container.guisync.GuiSync;
 import appeng.container.guisync.SyncData;
 import appeng.container.slot.*;
+import appeng.core.AEConfig;
 import appeng.core.AELog;
 import appeng.core.sync.network.NetworkHandler;
+import appeng.core.sync.packets.PacketHighlightBlockStorage;
+import appeng.core.sync.packets.PacketHighlightItemFlow;
 import appeng.core.sync.packets.PacketInventoryAction;
 import appeng.core.sync.packets.PacketPartialItem;
 import appeng.core.sync.packets.PacketValueConfig;
 import appeng.helpers.ICustomNameObject;
 import appeng.helpers.InventoryAction;
+import appeng.me.Grid;
+import appeng.me.MachineSet;
+import appeng.me.NetworkList;
+import appeng.me.cache.ItemFlowGridCache;
 import appeng.parts.AEBasePart;
+import appeng.parts.misc.PartStorageBus;
+import appeng.tile.storage.TileChest;
+import appeng.tile.storage.TileDrive;
+import appeng.util.IterationCounter;
 import appeng.tile.AEBaseTile;
-import appeng.util.InventoryAdaptor;
 import appeng.util.Platform;
-import appeng.util.inv.AdaptorPlayerHand;
 import appeng.util.item.AEItemStack;
 import com.gamerforea.ae.EventConfig;
 import appeng.util.PlayerCooldownManager;
@@ -64,7 +80,6 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.CompressedStreamTools;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
-import net.minecraftforge.common.util.ForgeDirection;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -90,7 +105,7 @@ public abstract class AEBaseContainer extends Container
 	private IEnergySource powerSrc;
 	private boolean sentCustomName;
 	private int ticksSinceCheck = 900;
-	private IAEItemStack clientRequestedTargetItem = null;
+	private IAEStack<?> clientRequestedTargetItem = null;
 
 	// TODO gamerforEA code start
 	private static final PlayerCooldownManager CRAFT_TERM_COOLDOWN_MANAGER = new PlayerCooldownManager(() -> EventConfig.craftTermCooldown);
@@ -247,7 +262,7 @@ public abstract class AEBaseContainer extends Container
 		{
 			final NBTTagCompound data = CompressedStreamTools.readCompressed(new ByteArrayInputStream(buffer));
 			if (data != null)
-				this.setTargetStack(AEApi.instance().storage().createItemStack(ItemStack.loadItemStackFromNBT(data)));
+				this.setTargetStack(IAEStack.fromNBTGeneric(data));
 		}
 		catch (final IOException e)
 		{
@@ -257,27 +272,29 @@ public abstract class AEBaseContainer extends Container
 		this.dataChunks.clear();
 	}
 
-	public IAEItemStack getTargetStack()
+	public IAEStack<?> getTargetStack()
 	{
 		return this.clientRequestedTargetItem;
 	}
 
-	public void setTargetStack(final IAEItemStack stack)
+	public void setTargetStack(final IAEStack<?> stack)
 	{
 		// client doesn't need to re-send, makes for lower overhead rapid packets.
 		if (Platform.isClient())
 		{
-			final ItemStack a = stack == null ? null : stack.getItemStack();
-			final ItemStack b = this.clientRequestedTargetItem == null ? null : this.clientRequestedTargetItem.getItemStack();
-
-			if (Platform.isSameItemPrecise(a, b))
+			if (stack == null)
+			{
+				if (this.clientRequestedTargetItem == null)
+					return;
+			}
+			else if (stack.equals(this.clientRequestedTargetItem))
 				return;
 
 			final ByteArrayOutputStream stream = new ByteArrayOutputStream();
 			final NBTTagCompound item = new NBTTagCompound();
 
 			if (stack != null)
-				stack.writeToNBT(item);
+				stack.writeToNBTGeneric(item);
 
 			try
 			{
@@ -708,10 +725,11 @@ public abstract class AEBaseContainer extends Container
 
 	public void doAction(final EntityPlayerMP player, final InventoryAction action, final int slot, final long id)
 	{
-		boolean isSlotValid = slot >= 0 && slot < this.inventorySlots.size();
+		final boolean isSlotValid = slot >= 0 && slot < this.inventorySlots.size();
 
 		// TODO gamerforEA code start
-		if (action == InventoryAction.MOVE_REGION && !(id == 0 && this.getSlot(slot) instanceof SlotCraftingMatrix))
+		if (action == InventoryAction.MOVE_REGION
+				&& !(id == 0 && isSlotValid && this.getSlot(slot) instanceof SlotCraftingMatrix))
 			return;
 		// TODO gamerforEA code end
 
@@ -720,6 +738,7 @@ public abstract class AEBaseContainer extends Container
 			final Slot s = this.getSlot(slot);
 
 			if (s instanceof SlotCraftingTerm)
+			{
 				switch (action)
 				{
 					case CRAFT_SHIFT:
@@ -732,8 +751,11 @@ public abstract class AEBaseContainer extends Container
 
 						((SlotCraftingTerm) s).doClick(action, player);
 						this.updateHeld(player);
+						break;
 					default:
+						break;
 				}
+			}
 
 			if (s instanceof SlotFake)
 			{
@@ -742,30 +764,28 @@ public abstract class AEBaseContainer extends Container
 				switch (action)
 				{
 					case PICKUP_OR_SET_DOWN:
-
 						if (hand == null)
 							s.putStack(null);
 						else
 							s.putStack(hand.copy());
-
 						break;
 					case PLACE_SINGLE:
-
 						if (hand != null)
 						{
 							final ItemStack is = hand.copy();
 							is.stackSize = 1;
 							s.putStack(is);
 						}
-
 						break;
 					case SPLIT_OR_PLACE_SINGLE:
-
 						ItemStack is = s.getStack();
 						if (is != null)
 						{
 							if (hand == null)
-								is.stackSize--;
+							{
+								if (is.stackSize > 1)
+									is.stackSize--;
+							}
 							else if (hand.isItemEqual(is))
 								is.stackSize = Math.min(is.getMaxStackSize(), is.stackSize + 1);
 							else
@@ -782,11 +802,7 @@ public abstract class AEBaseContainer extends Container
 							is.stackSize = 1;
 							s.putStack(is);
 						}
-
 						break;
-					case CREATIVE_DUPLICATE:
-					case MOVE_REGION:
-					case SHIFT_CLICK:
 					default:
 						break;
 				}
@@ -794,229 +810,225 @@ public abstract class AEBaseContainer extends Container
 
 			if (action == InventoryAction.MOVE_REGION)
 			{
+				if (s instanceof SlotFake || s instanceof SlotPatternTerm)
+					return;
+
 				final List<Slot> from = new LinkedList<>();
-
-				for (final Object j : this.inventorySlots)
+				for (final Object candidate : this.inventorySlots)
 				{
-					if (j instanceof Slot && j.getClass() == s.getClass())
-						from.add((Slot) j);
+					if (candidate instanceof Slot && candidate.getClass() == s.getClass())
+						from.add((Slot) candidate);
 				}
 
-				for (final Slot fr : from)
-				{
-					this.transferStackInSlot(player, fr.slotNumber);
-				}
+				for (final Slot source : from)
+					this.transferStackInSlot(player, source.slotNumber);
 			}
 
 			return;
 		}
 
-		// get target item.
-		final IAEItemStack slotItem = this.clientRequestedTargetItem;
+		final IAEStack<?> slotItem = this.clientRequestedTargetItem;
 
 		switch (action)
 		{
-			case SHIFT_CLICK:
-				if (this.getPowerSource() == null || this.getCellInventory() == null)
-					return;
-
-				if (slotItem != null)
-				{
-					IAEItemStack ais = slotItem.copy();
-					ItemStack myItem = ais.getItemStack();
-
-					ais.setStackSize(myItem.getMaxStackSize());
-
-					final InventoryAdaptor adp = InventoryAdaptor.getAdaptor(player, ForgeDirection.UNKNOWN);
-					myItem.stackSize = (int) ais.getStackSize();
-					myItem = adp.simulateAdd(myItem);
-
-					if (myItem != null)
-						ais.setStackSize(ais.getStackSize() - myItem.stackSize);
-
-					ais = Platform.poweredExtraction(this.getPowerSource(), this.getCellInventory(), ais, this.getActionSource());
-					if (ais != null)
-						adp.addItems(ais.getItemStack());
-				}
-				break;
-			case ROLL_DOWN:
-				if (this.getPowerSource() == null || this.getCellInventory() == null)
-					return;
-
-				final int releaseQty = 1;
-				final ItemStack isg = player.inventory.getItemStack();
-
-				if (isg != null && releaseQty > 0)
-				{
-					IAEItemStack ais = AEApi.instance().storage().createItemStack(isg);
-					ais.setStackSize(1);
-					final IAEItemStack extracted = ais.copy();
-
-					ais = Platform.poweredInsert(this.getPowerSource(), this.getCellInventory(), ais, this.getActionSource());
-					if (ais == null)
-					{
-						final InventoryAdaptor ia = new AdaptorPlayerHand(player);
-
-						final ItemStack fail = ia.removeItems(1, extracted.getItemStack(), null);
-						if (fail == null)
-							this.getCellInventory().extractItems(extracted, Actionable.MODULATE, this.getActionSource());
-
-						this.updateHeld(player);
-					}
-				}
-
-				break;
-			case ROLL_UP:
-			case PICKUP_SINGLE:
-				if (this.getPowerSource() == null || this.getCellInventory() == null)
-					return;
-
-				if (slotItem != null)
-				{
-					int liftQty = 1;
-					final ItemStack item = player.inventory.getItemStack();
-
-					if (item != null)
-					{
-						if (item.stackSize >= item.getMaxStackSize())
-							liftQty = 0;
-						if (!Platform.isSameItemPrecise(slotItem.getItemStack(), item))
-							liftQty = 0;
-					}
-
-					if (liftQty > 0)
-					{
-						IAEItemStack ais = slotItem.copy();
-						ais.setStackSize(1);
-						ais = Platform.poweredExtraction(this.getPowerSource(), this.getCellInventory(), ais, this.getActionSource());
-						if (ais != null)
-						{
-							final InventoryAdaptor ia = new AdaptorPlayerHand(player);
-
-							final ItemStack fail = ia.addItems(ais.getItemStack());
-							if (fail != null)
-								this.getCellInventory().injectItems(ais, Actionable.MODULATE, this.getActionSource());
-
-							this.updateHeld(player);
-						}
-					}
-				}
-				break;
-			case PICKUP_OR_SET_DOWN:
-				if (this.getPowerSource() == null || this.getCellInventory() == null)
-					return;
-
-				if (player.inventory.getItemStack() == null)
-				{
-					if (slotItem != null)
-					{
-						IAEItemStack ais = slotItem.copy();
-						ais.setStackSize(ais.getItemStack().getMaxStackSize());
-						ais = Platform.poweredExtraction(this.getPowerSource(), this.getCellInventory(), ais, this.getActionSource());
-						if (ais != null)
-							player.inventory.setItemStack(ais.getItemStack());
-						else
-							player.inventory.setItemStack(null);
-						this.updateHeld(player);
-					}
-				}
-				else
-				{
-					IAEItemStack ais = AEApi.instance().storage().createItemStack(player.inventory.getItemStack());
-					ais = Platform.poweredInsert(this.getPowerSource(), this.getCellInventory(), ais, this.getActionSource());
-					if (ais != null)
-						player.inventory.setItemStack(ais.getItemStack());
-					else
-						player.inventory.setItemStack(null);
-					this.updateHeld(player);
-				}
-
-				break;
-			case SPLIT_OR_PLACE_SINGLE:
-				if (this.getPowerSource() == null || this.getCellInventory() == null)
-					return;
-
-				if (player.inventory.getItemStack() == null)
-				{
-					if (slotItem != null)
-					{
-						IAEItemStack ais = slotItem.copy();
-						final long maxSize = ais.getItemStack().getMaxStackSize();
-						ais.setStackSize(maxSize);
-						ais = this.getCellInventory().extractItems(ais, Actionable.SIMULATE, this.getActionSource());
-
-						if (ais != null)
-						{
-							final long stackSize = Math.min(maxSize, ais.getStackSize());
-							ais.setStackSize(stackSize + 1 >> 1);
-							ais = Platform.poweredExtraction(this.getPowerSource(), this.getCellInventory(), ais, this.getActionSource());
-						}
-
-						if (ais != null)
-							player.inventory.setItemStack(ais.getItemStack());
-						else
-							player.inventory.setItemStack(null);
-						this.updateHeld(player);
-					}
-				}
-				else
-				{
-					IAEItemStack ais = AEApi.instance().storage().createItemStack(player.inventory.getItemStack());
-					ais.setStackSize(1);
-					ais = Platform.poweredInsert(this.getPowerSource(), this.getCellInventory(), ais, this.getActionSource());
-					if (ais == null)
-					{
-						final ItemStack is = player.inventory.getItemStack();
-						is.stackSize--;
-						if (is.stackSize <= 0)
-							player.inventory.setItemStack(null);
-						this.updateHeld(player);
-					}
-				}
-
-				break;
 			case CREATIVE_DUPLICATE:
-				if (player.capabilities.isCreativeMode && slotItem != null)
+				if (player.capabilities.isCreativeMode && slotItem instanceof IAEItemStack)
 				{
-					final ItemStack is = slotItem.getItemStack();
+					final ItemStack is = ((IAEItemStack) slotItem).getItemStack();
 					is.stackSize = is.getMaxStackSize();
 					player.inventory.setItemStack(is);
 					this.updateHeld(player);
 				}
 				break;
-			case MOVE_REGION:
-
-				if (this.getPowerSource() == null || this.getCellInventory() == null)
+			case FIND_ITEMS:
+				if (slotItem == null)
 					return;
 
-				if (slotItem != null)
+				final Class<? extends IGridHost> storageBusClass;
+				if (slotItem.getChannel() == StorageChannel.ITEMS)
+					storageBusClass = PartStorageBus.class;
+				else if (slotItem.getChannel() == StorageChannel.FLUIDS)
+					storageBusClass = PartFluidStorageBus.class;
+				else
+					return;
+
+				final List<Class<? extends IGridHost>> checkedMachineClasses = new ArrayList<>();
+				checkedMachineClasses.add(TileDrive.class);
+				checkedMachineClasses.add(TileChest.class);
+				checkedMachineClasses.add(storageBusClass);
+
+				IGrid grid = null;
+				final IActionHost host = this.getActionHost();
+				if (host == null)
+					return;
+
+				final IGridNode node = host.getActionableNode();
+				if (node != null)
+					grid = node.getGrid();
+				if (grid == null)
+					return;
+
+				final List<ItemSearchDTO> coords = new ArrayList<>();
+				final List<IGridNode> machineList = new ArrayList<>();
+				final NetworkList grids = grid.getAllRecursiveGridConnections(storageBusClass);
+				for (final Grid subnet : grids)
 				{
-					final int playerInv = 9 * 4;
-					for (int slotNum = 0; slotNum < playerInv; slotNum++)
+					for (final Class<? extends IGridHost> type : checkedMachineClasses)
 					{
-						IAEItemStack ais = slotItem.copy();
-						ItemStack myItem = ais.getItemStack();
-
-						ais.setStackSize(myItem.getMaxStackSize());
-
-						final InventoryAdaptor adp = InventoryAdaptor.getAdaptor(player, ForgeDirection.UNKNOWN);
-						myItem.stackSize = (int) ais.getStackSize();
-						myItem = adp.simulateAdd(myItem);
-
-						if (myItem != null)
-							ais.setStackSize(ais.getStackSize() - myItem.stackSize);
-
-						ais = Platform.poweredExtraction(this.getPowerSource(), this.getCellInventory(), ais, this.getActionSource());
-						if (ais != null)
-							adp.addItems(ais.getItemStack());
-						else
-							return;
+						final MachineSet machines = (MachineSet) subnet.getMachines(type);
+						if (!machines.isEmpty())
+							machineList.addAll(machines);
 					}
 				}
 
+				int machineCount = 0;
+				for (final IGridNode gridNode : machineList)
+				{
+					if (machineCount > AEConfig.instance.maxMachineChecks)
+						break;
+					machineCount++;
+					final IGridHost machine = gridNode.getMachine();
+					final HighlightNameData machineNameData = this.getHighlightNameData(gridNode, machine);
+
+					if (machine instanceof TileDrive)
+					{
+						final TileDrive drive = (TileDrive) machine;
+						for (int i = 0; i < drive.getSizeInventory(); i++)
+						{
+							final IMEInventoryHandler cell = drive.getCellInvBySlot(i);
+							if (cell == null || cell.getChannel() != slotItem.getChannel())
+								continue;
+
+							final IAEStack<?> result = cell.getAvailableItem(slotItem, IterationCounter.fetchNewId());
+							if (result == null)
+								continue;
+
+							coords.add(new ItemSearchDTO(drive.getLocation(), result, machineNameData.name,
+									machineNameData.translate, i, drive.getForward(), drive.getUp()));
+						}
+					}
+					if (machine instanceof PartStorageBus)
+					{
+						final PartStorageBus storageBus = (PartStorageBus) machine;
+						if (storageBus.getConnectedGrid() != null
+								|| storageBus.getStackType() != slotItem.getStackType())
+							continue;
+
+						final IMEInventoryHandler handler = storageBus.getInternalHandler();
+						if (handler == null)
+							continue;
+						final IAEStack<?> result = handler.getAvailableItem(slotItem, IterationCounter.fetchNewId());
+						if (result == null)
+							continue;
+
+						coords.add(new ItemSearchDTO(storageBus.getLocation(), result, machineNameData.name,
+								machineNameData.translate));
+					}
+					if (machine instanceof TileChest)
+					{
+						final TileChest chest = (TileChest) machine;
+						try
+						{
+							final IMEInventoryHandler handler = chest.getHandler(slotItem.getStackType());
+							final IAEStack<?> result = handler.getAvailableItem(slotItem, IterationCounter.fetchNewId());
+							if (result == null)
+								continue;
+
+							coords.add(new ItemSearchDTO(chest.getLocation(), result, machineNameData.name,
+									machineNameData.translate));
+						}
+						catch (final Exception e)
+						{
+							// Ignore cells that cannot be queried.
+						}
+					}
+				}
+
+				this.highlightBlocks(player, coords);
+				break;
+			case LOCATE_ITEM_FLOW:
+				if (this.clientRequestedTargetItem == null)
+					return;
+
+				final IActionHost actionHost = this.getActionHost();
+				if (actionHost == null)
+					return;
+				final IGridNode actionNode = actionHost.getActionableNode();
+				if (actionNode == null)
+					return;
+				final IGrid actionGrid = actionNode.getGrid();
+				if (actionGrid == null)
+					return;
+
+				final ItemFlowGridCache flowCache = actionGrid.getCache(ItemFlowGridCache.class);
+				final List<FlowSearchDTO> coords = flowCache.getRecentFlow(this.clientRequestedTargetItem);
+				this.highlightItemFlow(player, coords, this.clientRequestedTargetItem.getItemStackForNEI());
 				break;
 			default:
 				break;
+		}
+	}
+
+	private HighlightNameData getHighlightNameData(final IGridNode gridNode, final IGridHost machine)
+	{
+		if (machine instanceof ICustomNameObject)
+		{
+			final ICustomNameObject customNameObject = (ICustomNameObject) machine;
+			if (customNameObject.hasCustomName())
+				return new HighlightNameData(customNameObject.getCustomName(), false);
+		}
+
+		final IGridBlock gridBlock = gridNode.getGridBlock();
+		if (gridBlock != null)
+		{
+			final ItemStack machineRepresentation = gridBlock.getMachineRepresentation();
+			if (machineRepresentation != null && machineRepresentation.getItem() != null)
+				return new HighlightNameData(machineRepresentation.getUnlocalizedName(), true);
+		}
+
+		return new HighlightNameData(machine.getClass().getSimpleName(), false);
+	}
+
+	private static final class HighlightNameData
+	{
+		private final String name;
+		private final boolean translate;
+
+		private HighlightNameData(final String name, final boolean translate)
+		{
+			this.name = name;
+			this.translate = translate;
+		}
+	}
+
+	protected void highlightBlocks(final EntityPlayerMP player, final List<ItemSearchDTO> coords)
+	{
+		if (Platform.isServer())
+		{
+			try
+			{
+				NetworkHandler.instance.sendTo(new PacketHighlightBlockStorage(coords), player);
+			}
+			catch (final IOException e)
+			{
+				AELog.debug(e);
+			}
+		}
+	}
+
+	protected void highlightItemFlow(final EntityPlayerMP player, final List<FlowSearchDTO> coords,
+			final ItemStack itemStack)
+	{
+		if (Platform.isServer())
+		{
+			try
+			{
+				NetworkHandler.instance.sendTo(new PacketHighlightItemFlow(coords, itemStack), player);
+			}
+			catch (final IOException e)
+			{
+				AELog.debug(e);
+			}
 		}
 	}
 

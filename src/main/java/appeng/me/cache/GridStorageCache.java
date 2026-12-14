@@ -295,7 +295,7 @@ public class GridStorageCache implements IStorageGrid
 	}
 
 	@Override
-	public void postAlterationOfStoredItems(final StorageChannel chan, final Iterable<? extends IAEStack> input, final BaseActionSource src)
+	public void postAlterationOfStoredItems(final StorageChannel chan, final Iterable<? extends IAEStack<?>> input, final BaseActionSource src)
 	{
 		if (chan == StorageChannel.ITEMS)
 			this.itemMonitor.postChange(true, (Iterable<IAEItemStack>) input, src);

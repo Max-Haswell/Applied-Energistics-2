@@ -26,9 +26,12 @@ import appeng.api.networking.pathing.IPathingGrid;
 import appeng.api.util.AEColor;
 import appeng.api.util.DimensionalCoord;
 import appeng.api.util.IReadOnlyCollection;
+import appeng.core.AEConfig;
+import appeng.core.features.AEFeature;
 import appeng.core.worlddata.WorldData;
 import appeng.hooks.TickHandler;
 import appeng.me.pathfinding.IPathItem;
+import appeng.tile.networking.TileController;
 import appeng.util.IWorldCallable;
 import appeng.util.ReadOnlyCollection;
 import net.minecraft.nbt.NBTTagCompound;
@@ -38,10 +41,12 @@ import net.minecraftforge.common.util.ForgeDirection;
 
 import java.util.*;
 
+import javax.annotation.Nullable;
+
 public class GridNode implements IGridNode, IPathItem
 {
 	private static final MENetworkChannelsChanged EVENT = new MENetworkChannelsChanged();
-	private static final int[] CHANNEL_COUNT = { 0, 8, 32 };
+	private static final int[] CHANNEL_COUNT = { 0, 8, 32, Integer.MAX_VALUE };
 
 	private final List<IGridConnection> connections = new LinkedList<>();
 	private final IGridBlock gridProxy;
@@ -56,6 +61,13 @@ public class GridNode implements IGridNode, IPathItem
 	private int compressedData = 0;
 	private int usedChannels = 0;
 	private int lastUsedChannels = 0;
+	/**
+	 * Highest ancestor with the same channel capacity, used to avoid walking every node during path allocation.
+	 */
+	@Nullable
+	private GridNode highestSimilarAncestor = null;
+	private int subtreeMaxChannels;
+	private boolean subtreeAllowsCompressedChannels;
 
 	public GridNode(final IGridBlock what)
 	{
@@ -176,9 +188,7 @@ public class GridNode implements IGridNode, IPathItem
 	@Override
 	public void updateState()
 	{
-		final EnumSet<GridFlags> set = this.gridProxy.getFlags();
-
-		this.compressedData = set.contains(GridFlags.CANNOT_CARRY) ? 0 : set.contains(GridFlags.DENSE_CAPACITY) ? 2 : 1;
+		this.compressedData = this.getCompressedChannelsIndex();
 
 		this.compressedData |= this.gridProxy.getGridColor().ordinal() << 3;
 
@@ -189,6 +199,17 @@ public class GridNode implements IGridNode, IPathItem
 
 		this.FindConnections();
 		this.getInternalGrid();
+	}
+
+	private int getCompressedChannelsIndex()
+	{
+		if (!AEConfig.instance.isFeatureEnabled(AEFeature.Channels))
+			return 3;
+		if (this.hasFlag(GridFlags.CANNOT_CARRY))
+			return 0;
+		if (this.hasFlag(GridFlags.DENSE_CAPACITY))
+			return 2;
+		return 1;
 	}
 
 	@Override
@@ -527,26 +548,55 @@ public class GridNode implements IGridNode, IPathItem
 	}
 
 	@Override
-	public void setControllerRoute(final IPathItem fast, final boolean zeroOut)
+	public void setControllerRoute(final IPathItem fast)
 	{
-		if (zeroOut)
-			this.usedChannels = 0;
+		this.usedChannels = 0;
 
-		// TODO gamerforEA code start
-		if (!(fast instanceof IGridConnection))
-			return;
-		// TODO gamerforEA code end
+		final GridNode nodeParent = (GridNode) fast.getControllerRoute();
+		if (nodeParent.getMachine() instanceof TileController)
+		{
+			this.highestSimilarAncestor = null;
+			this.subtreeMaxChannels = this.getMaxChannels();
+			this.subtreeAllowsCompressedChannels = !this.hasFlag(GridFlags.CANNOT_CARRY_COMPRESSED);
+		}
+		else
+		{
+			if (nodeParent.highestSimilarAncestor == null)
+			{
+				this.highestSimilarAncestor = nodeParent;
+			}
+			else if (nodeParent.subtreeMaxChannels == nodeParent.highestSimilarAncestor.subtreeMaxChannels)
+			{
+				this.highestSimilarAncestor = nodeParent.highestSimilarAncestor;
+			}
+			else
+			{
+				this.highestSimilarAncestor = nodeParent;
+			}
 
-		final int idx = this.connections.indexOf(fast);
+			this.subtreeMaxChannels = Math.min(nodeParent.subtreeMaxChannels, this.getMaxChannels());
+			this.subtreeAllowsCompressedChannels = nodeParent.subtreeAllowsCompressedChannels
+					&& !this.hasFlag(GridFlags.CANNOT_CARRY_COMPRESSED);
+		}
+
+		final GridConnection connection = (GridConnection) fast;
+		final int idx = this.connections.indexOf(connection);
 		if (idx > 0)
 		{
-			// TODO gamerforEA code replace, old code:
-			// this.connections.remove(fast);
 			this.connections.remove(idx);
-			// TODO gamerforEA code end
-
-			this.connections.add(0, (IGridConnection) fast);
+			this.connections.add(0, connection);
 		}
+	}
+
+	@Nullable
+	public GridNode getHighestSimilarAncestor()
+	{
+		return this.highestSimilarAncestor;
+	}
+
+	public boolean getSubtreeAllowsCompressedChannels()
+	{
+		return this.subtreeAllowsCompressedChannels;
 	}
 
 	@Override
@@ -555,7 +605,7 @@ public class GridNode implements IGridNode, IPathItem
 		return this.getUsedChannels() < this.getMaxChannels();
 	}
 
-	private int getMaxChannels()
+	public int getMaxChannels()
 	{
 		return CHANNEL_COUNT[this.compressedData & 0x03];
 	}

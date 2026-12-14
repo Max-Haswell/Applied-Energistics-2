@@ -26,6 +26,7 @@ import appeng.api.util.DimensionalCoord;
 import appeng.core.CommonHelper;
 import appeng.core.sync.network.NetworkHandler;
 import appeng.core.sync.packets.PacketClick;
+import appeng.core.sync.packets.PacketPartInteraction;
 import appeng.core.sync.packets.PacketPartPlacement;
 import appeng.facade.IFacadeItem;
 import appeng.integration.IntegrationRegistry;
@@ -51,8 +52,10 @@ import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.common.util.BlockSnapshot;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.event.entity.player.PlayerDestroyItemEvent;
+import net.minecraftforge.event.world.BlockEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent.Action;
 
@@ -139,7 +142,15 @@ public class PartPlacement
 				else
 				{
 					player.swingItem();
-					NetworkHandler.instance.sendToServer(new PacketPartPlacement(x, y, z, face, getEyeOffset(player)));
+					final LookDirection dir = Platform.getPlayerRay(player, getEyeOffset(player));
+					final MovingObjectPosition mop = block.collisionRayTrace(world, x, y, z, dir.getA(), dir.getB());
+					if (mop != null)
+					{
+						final SelectedPart sp = selectPart(player, host,
+								mop.hitVec.addVector(-mop.blockX, -mop.blockY, -mop.blockZ));
+						NetworkHandler.instance.sendToServer(new PacketPartInteraction(x, y, z, sp.side,
+								sp.part != null, true, Vec3.createVectorHelper(0.5, 0.5, 0.5)));
+					}
 				}
 				return true;
 			}
@@ -183,7 +194,7 @@ public class PartPlacement
 					else
 					{
 						player.swingItem();
-						NetworkHandler.instance.sendToServer(new PacketPartPlacement(x, y, z, face, getEyeOffset(player)));
+						NetworkHandler.instance.sendToServer(new PacketPartPlacement(x, y, z, side, true));
 						return true;
 					}
 				return false;
@@ -211,7 +222,7 @@ public class PartPlacement
 						if (sPart.part.onShiftActivate(player, mop.hitVec))
 						{
 							if (world.isRemote)
-								NetworkHandler.instance.sendToServer(new PacketPartPlacement(x, y, z, face, getEyeOffset(player)));
+								NetworkHandler.instance.sendToServer(new PacketPartInteraction(x, y, z, sPart.side, true, false, mop.hitVec));
 							return true;
 						}
 				}
@@ -273,7 +284,8 @@ public class PartPlacement
 				else
 				{
 					player.swingItem();
-					NetworkHandler.instance.sendToServer(new PacketPartPlacement(x, y, z, face, getEyeOffset(player)));
+					final ForgeDirection placeSide = offset == ForgeDirection.UNKNOWN ? side : side.getOpposite();
+					NetworkHandler.instance.sendToServer(new PacketPartPlacement(te_x, te_y, te_z, placeSide, false));
 					return true;
 				}
 			else if (host != null && !host.canAddPart(held, side))
@@ -345,7 +357,7 @@ public class PartPlacement
 		else
 		{
 			player.swingItem();
-			NetworkHandler.instance.sendToServer(new PacketPartPlacement(x, y, z, face, getEyeOffset(player)));
+			NetworkHandler.instance.sendToServer(new PacketPartPlacement(x, y, z, ForgeDirection.getOrientation(face), false));
 		}
 		return true;
 	}
@@ -446,6 +458,184 @@ public class PartPlacement
 	public static void setEyeHeight(final float eyeHeight)
 	{
 		PartPlacement.eyeHeight = eyeHeight;
+	}
+
+	/**
+	 * Return an already-existing multipart host for a tile, without creating a new host as a side effect.
+	 * This is used by the beta-1108 packet handlers, which distinguish looking up an existing host from
+	 * preparing one for a new part placement.
+	 */
+	public static IPartHost getExistingHost(final TileEntity tile)
+	{
+		if (tile == null)
+			return null;
+
+		if (tile instanceof IPartHost)
+			return (IPartHost) tile;
+
+		if (IntegrationRegistry.INSTANCE.isEnabled(IntegrationType.FMP))
+		{
+			final IFMP fmp = (IFMP) IntegrationRegistry.INSTANCE.getInstance(IntegrationType.FMP);
+			if (fmp.getCableContainer(tile) != null)
+				return fmp.getOrCreateHost(tile);
+		}
+
+		return null;
+	}
+
+	/**
+	 * Resolve a host for the tile, creating an integration host only when required by the placement path.
+	 */
+	public static IPartHost getOrCreateHost(final TileEntity tile, final EntityPlayer player, final int face)
+	{
+		IPartHost host = getExistingHost(tile);
+		if (host == null && tile != null && IntegrationRegistry.INSTANCE.isEnabled(IntegrationType.FMP))
+			host = ((IFMP) IntegrationRegistry.INSTANCE.getInstance(IntegrationType.FMP)).getOrCreateHost(tile);
+
+		if (host == null && tile != null
+				&& IntegrationRegistry.INSTANCE.isEnabled(IntegrationType.ImmibisMicroblocks))
+			host = ((IImmibisMicroblocks) IntegrationRegistry.INSTANCE.getInstance(IntegrationType.ImmibisMicroblocks))
+					.getOrCreateHost(player, face, tile);
+
+		return host;
+	}
+
+	/**
+	 * Apply a facade placement sent by the beta-1108 PacketPartPlacement handler.
+	 */
+	public static boolean facadeLogic(final ItemStack held, final EntityPlayer player, final ForgeDirection side,
+			final IPartHost host, final boolean isClient)
+	{
+		if (held == null || host == null || !Platform.hasPermissions(host.getLocation(), player))
+			return false;
+
+		final IFacadePart facade = isFacade(held, side);
+		if (facade == null || host.getPart(ForgeDirection.UNKNOWN) == null || !host.canAddPart(held, side))
+			return false;
+
+		if (!host.getFacadeContainer().addFacade(facade))
+			return false;
+
+		host.markForUpdate();
+		player.swingItem();
+		decreaseHeldItem(held, player);
+		if (isClient)
+			NetworkHandler.instance.sendToServer(new PacketPartPlacement(host.getLocation().x, host.getLocation().y,
+					host.getLocation().z, side, true));
+		return true;
+	}
+
+	/**
+	 * Remove the selected part/facade on the server after validating permissions and break-event listeners.
+	 */
+	public static boolean wrenchLogic(final EntityPlayer player, final World world, final int x, final int y,
+			final int z, final IPartHost host, final SelectedPart selected)
+	{
+		if (host == null || selected == null || (selected.part == null && selected.facade == null)
+				|| !Platform.hasPermissions(new DimensionalCoord(world, x, y, z), player))
+			return false;
+
+		final BlockEvent.BreakEvent event = new BlockEvent.BreakEvent(x, y, z, world, world.getBlock(x, y, z),
+				world.getBlockMetadata(x, y, z), player);
+		MinecraftForge.EVENT_BUS.post(event);
+		if (event.isCanceled())
+			return false;
+
+		final List<ItemStack> drops = new LinkedList<>();
+		if (selected.part != null)
+		{
+			final Boolean previousBreaking = ModUtils.IS_BLOCK_BREAKING.get();
+			ModUtils.IS_BLOCK_BREAKING.set(Boolean.TRUE);
+			try
+			{
+				drops.add(selected.part.getItemStack(PartItemStack.Wrench));
+				selected.part.getDrops(drops, true);
+			}
+			finally
+			{
+				ModUtils.IS_BLOCK_BREAKING.set(previousBreaking);
+			}
+			host.removePart(selected.side, false);
+		}
+
+		if (selected.facade != null)
+		{
+			drops.add(selected.facade.getItemStack());
+			host.getFacadeContainer().removeFacade(host, selected.side);
+			Platform.notifyBlocksOfNeighbors(world, x, y, z);
+		}
+
+		if (host.isEmpty())
+			host.cleanup();
+		if (!drops.isEmpty())
+			Platform.spawnDrops(world, x, y, z, drops);
+		player.swingItem();
+		return true;
+	}
+
+	/**
+	 * Server-side implementation of the placement packet's part placement operation.
+	 */
+	public static boolean tryPlace(final ItemStack held, final EntityPlayer player, final World world, final int x,
+			final int y, final int z, final ForgeDirection side, IPartHost host)
+	{
+		if (held == null || !(held.getItem() instanceof IPartItem)
+				|| !Platform.hasPermissions(new DimensionalCoord(world, x, y, z), player))
+			return false;
+
+		final IBlockDefinition multiPart = AEApi.instance().definitions().blocks().multiPart();
+		final BlockEvent.PlaceEvent event = new BlockEvent.PlaceEvent(BlockSnapshot.getBlockSnapshot(world, x, y, z),
+				world.getBlock(x, y, z), player);
+		MinecraftForge.EVENT_BUS.post(event);
+		if (event.isCanceled())
+			return false;
+
+		if (host == null)
+		{
+			final Optional<ItemBlock> maybeMultiPartItemBlock = multiPart.maybeItemBlock();
+			if (!maybeMultiPartItemBlock.isPresent())
+				return false;
+
+			final ItemBlock multiPartItemBlock = maybeMultiPartItemBlock.get();
+			if (!multiPartItemBlock.field_150939_a.canPlaceBlockAt(world, x, y, z))
+				return false;
+			multiPartItemBlock.placeBlockAt(new ItemStack(multiPartItemBlock), player, world, x, y, z, side.ordinal(),
+					0.5f, 0.5f, 0.5f, 0);
+			host = getExistingHost(world.getTileEntity(x, y, z));
+			if (host == null)
+				return false;
+		}
+
+		if (!Platform.hasPermissions(host.getLocation(), player))
+			return false;
+
+		final ForgeDirection placedSide = host.addPart(held, side, player);
+		if (placedSide == null)
+			return false;
+
+		for (final Block multipartBlock : multiPart.maybeBlock().asSet())
+		{
+			final Block.SoundType sound = multipartBlock.stepSound;
+			world.playSoundEffect(0.5 + x, 0.5 + y, 0.5 + z, sound.func_150496_b(),
+					(sound.getVolume() + 1.0F) / 2.0F, sound.getPitch() * 0.8F);
+		}
+
+		player.swingItem();
+		decreaseHeldItem(held, player);
+		return true;
+	}
+
+	private static void decreaseHeldItem(final ItemStack held, final EntityPlayer player)
+	{
+		if (!player.capabilities.isCreativeMode)
+		{
+			held.stackSize--;
+			if (held.stackSize == 0)
+			{
+				player.inventory.mainInventory[player.inventory.currentItem] = null;
+				MinecraftForge.EVENT_BUS.post(new PlayerDestroyItemEvent(player, held));
+			}
+		}
 	}
 
 	public enum PlaceType

@@ -23,8 +23,10 @@ import appeng.api.networking.*;
 import appeng.api.networking.events.MENetworkEvent;
 import appeng.api.networking.events.MENetworkPostCacheConstruction;
 import appeng.api.util.IReadOnlyCollection;
+import appeng.core.AEConfig;
 import appeng.core.worlddata.WorldData;
 import appeng.hooks.TickHandler;
+import appeng.parts.misc.PartStorageBus;
 import appeng.util.ReadOnlyCollection;
 import com.gamerforea.ae.util.LongRingBuffer;
 
@@ -33,6 +35,7 @@ import java.util.Map.Entry;
 
 public class Grid implements IGrid
 {
+	private final UUID id;
 	private final NetworkEventBus eventBus = new NetworkEventBus();
 	private final Map<Class<? extends IGridHost>, MachineSet> machines = new HashMap<>();
 	private final Map<Class<? extends IGridCache>, GridCacheWrapper> caches = new HashMap<>();
@@ -58,6 +61,7 @@ public class Grid implements IGrid
 	public Grid(final GridNode center)
 	{
 		this.pivot = center;
+		this.id = UUID.randomUUID();
 
 		final Map<Class<? extends IGridCache>, IGridCache> myCaches = AEApi.instance().registries().gridCache().createCacheInstance(this);
 		for (final Entry<Class<? extends IGridCache>, IGridCache> c : myCaches.entrySet())
@@ -267,6 +271,86 @@ public class Grid implements IGrid
 	}
 
 	@Override
+	public UUID getId()
+	{
+		return this.id;
+	}
+
+	@Override
+	public NetworkList getGridConnections(final Class<? extends IGridHost> accessType)
+	{
+		if (accessType == null)
+			return null;
+
+		final NetworkList result = new NetworkList();
+		result.add(this);
+		for (final Entry<IGridHost, IGrid> entry : this.getSubnetGridMap(accessType).entrySet())
+		{
+			if (accessType.isInstance(entry.getKey()) && !result.contains(entry.getValue()))
+				result.add((Grid) entry.getValue());
+		}
+		return result;
+	}
+
+	@Override
+	public NetworkList getAllRecursiveGridConnections(final Class<? extends IGridHost> accessType)
+	{
+		if (accessType == null)
+			return null;
+
+		final Set<UUID> visited = new HashSet<>();
+		visited.add(this.getId());
+		return this.getAllRecursiveGridConnections(accessType, visited, 0);
+	}
+
+	private NetworkList getAllRecursiveGridConnections(final Class<? extends IGridHost> accessType,
+			final Set<UUID> visited, final int depth)
+	{
+		final NetworkList result = this.getGridConnections(accessType);
+		if (depth > AEConfig.instance.maxRecursiveDepth)
+			return result;
+
+		for (final Entry<IGridHost, IGrid> entry : this.getSubnetGridMap(accessType).entrySet())
+		{
+			if (!accessType.isInstance(entry.getKey()))
+				continue;
+
+			final Grid innerGrid = (Grid) entry.getValue();
+			if (innerGrid == null || !visited.add(innerGrid.getId()))
+				continue;
+
+			if (!result.contains(innerGrid))
+				result.add(innerGrid);
+
+			final NetworkList subResult = innerGrid.getAllRecursiveGridConnections(accessType, visited, depth + 1);
+			for (final Grid connectedGrid : subResult)
+			{
+				if (!result.contains(connectedGrid))
+					result.add(connectedGrid);
+			}
+		}
+
+		return result;
+	}
+
+	private HashMap<IGridHost, IGrid> getSubnetGridMap(final Class<? extends IGridHost> accessType)
+	{
+		final HashMap<IGridHost, IGrid> gridConnections = new HashMap<>();
+		for (final IGridNode bus : this.getMachines(accessType))
+		{
+			final IGridHost machine = bus.getMachine();
+			if (machine instanceof PartStorageBus)
+			{
+				final PartStorageBus storageBus = (PartStorageBus) machine;
+				final IGrid connectedGrid = storageBus.getConnectedGrid();
+				if (connectedGrid != null)
+					gridConnections.put(storageBus, connectedGrid);
+			}
+		}
+		return gridConnections;
+	}
+
+	@Override
 	public IGridNode getPivot()
 	{
 		return this.pivot;
@@ -299,5 +383,21 @@ public class Grid implements IGrid
 	{
 		final int flag = 1 << i;
 		this.priority = this.priority & ~flag | (publicHasPower ? flag : 0);
+	}
+
+	@Override
+	public boolean equals(final Object object)
+	{
+		if (this == object)
+			return true;
+		if (!(object instanceof Grid))
+			return false;
+		return this.id.equals(((Grid) object).id);
+	}
+
+	@Override
+	public int hashCode()
+	{
+		return this.id.hashCode();
 	}
 }
