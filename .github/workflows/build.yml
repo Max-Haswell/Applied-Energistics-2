@@ -160,10 +160,15 @@ jobs:
 
           client_tag="${client_version}-client-build-${GITHUB_RUN_NUMBER}"
           server_tag="${server_version}-server-build-${GITHUB_RUN_NUMBER}"
-          client_title="Applied Energistics 2 ${client_version} — Client build ${GITHUB_RUN_NUMBER}"
-          server_title="Applied Energistics 2 ${server_version} — Server build ${GITHUB_RUN_NUMBER}"
-          client_notes=$(printf 'Automated client build from branch `%s` at commit `%s`.\n\nThis JAR does not require EventHelper. GTNH CodeChickenCore is still required; it bundles CodeChickenLib.' "$GITHUB_REF_NAME" "$GITHUB_SHA")
-          server_notes=$(printf 'Automated server build from branch `%s` at commit `%s`.\n\nThis server JAR requires EventHelper. GTNH CodeChickenCore is also required and bundles CodeChickenLib; a separate CodeChickenLib JAR is not needed.' "$GITHUB_REF_NAME" "$GITHUB_SHA")
+          client_title="Applied Energistics 2 - ${client_version} (Client) - build ${GITHUB_RUN_NUMBER}"
+          server_title="Applied Energistics 2 - ${server_version} (Server) - build ${GITHUB_RUN_NUMBER}"
+          commit_short="${GITHUB_SHA:0:7}"
+          commit_url="https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}"
+          client_release_url="https://github.com/${GITHUB_REPOSITORY}/releases/tag/${client_tag}"
+          server_release_url="https://github.com/${GITHUB_REPOSITORY}/releases/tag/${server_tag}"
+
+          client_notes=$(printf '## Внесённые изменения\n\n| # | Описание изменения | Коммит |\n|---|---|---|\n| 1 | Разделены клиентская и серверная сборки AE2; клиентский JAR не содержит ссылок на API EventHelper. | [`%s`](%s) |\n\n## Установка\n\n1. Установите Minecraft 1.7.10 и совместимый Forge (сборка использует Forge 10.13.4.1614).\n2. На клиент поместите `%s` в папку `mods`.\n3. На сервер установите [серверную сборку](%s) вместо клиентского JAR.\n4. Установите [GTNH CodeChickenCore 1.5.2](https://github.com/GTNewHorizons/CodeChickenCore/releases/tag/1.5.2) на клиент и сервер. Он включает CodeChickenLib; отдельный JAR CodeChickenLib не нужен.\n5. [EventHelper 1.7.10-1.13.8](https://github.com/Max-Haswell/EventHelper/releases/tag/1.7.10-1.13.8) требуется только серверной сборке; клиентская сборка его не требует.\n6. Удалите предыдущие версии AE2 на клиенте и сервере, если они есть.' "$commit_short" "$commit_url" "$client_name" "$server_release_url")
+          server_notes=$(printf '## Внесённые изменения\n\n| # | Описание изменения | Коммит |\n|---|---|---|\n| 1 | Добавлена отдельная серверная интеграция AE2 с EventHelper и обязательной проверкой зависимости. | [`%s`](%s) |\n\n## Установка\n\n1. Установите Minecraft 1.7.10 и совместимый Forge (сборка использует Forge 10.13.4.1614).\n2. На клиент установите [клиентскую сборку](%s). Она не требует EventHelper.\n3. На сервер поместите `%s` в папку `mods` вместо клиентского JAR.\n4. Установите [GTNH CodeChickenCore 1.5.2](https://github.com/GTNewHorizons/CodeChickenCore/releases/tag/1.5.2) на клиент и сервер. Он включает CodeChickenLib; отдельный JAR CodeChickenLib не нужен.\n5. Установите [EventHelper 1.7.10-1.13.8](https://github.com/Max-Haswell/EventHelper/releases/tag/1.7.10-1.13.8) на сервер. Клиентская сборка EventHelper не требует.\n6. Удалите предыдущие версии AE2 на клиенте и сервере, если они есть.' "$commit_short" "$commit_url" "$client_release_url" "$server_name")
 
           publish_release() {
             local tag="$1"
