@@ -592,74 +592,79 @@ public class DualityInterface
 		boolean changed = false;
 		try
 		{
-			this.destination = this.gridProxy.getStorage().getItemInventory();
-			final IEnergySource src = this.gridProxy.getEnergy();
-
-			if (this.craftingTracker.isBusy(x))
-				changed = this.handleCrafting(x, adaptor, itemStack) || changed;
-			else if (itemStack.getStackSize() > 0)
+			try
 			{
-				// make sure strange things didn't happen...
-				if (adaptor.simulateAdd(itemStack.getItemStack()) != null)
-				{
-					changed = true;
-					throw new GridAccessException();
-				}
+				this.destination = this.gridProxy.getStorage().getItemInventory();
+				final IEnergySource src = this.gridProxy.getEnergy();
 
-				final IAEItemStack acquired = Platform.poweredExtraction(src, this.destination, itemStack, this.interfaceRequestSource);
-				if (acquired != null)
-				{
-					changed = true;
-					final ItemStack issue = adaptor.addItems(acquired.getItemStack());
-					if (issue != null)
-						throw new IllegalStateException("bad attempt at managing inventory. ( addItems )");
-				}
-				else
+				if (this.craftingTracker.isBusy(x))
 					changed = this.handleCrafting(x, adaptor, itemStack) || changed;
+				else if (itemStack.getStackSize() > 0)
+				{
+					// make sure strange things didn't happen...
+					if (adaptor.simulateAdd(itemStack.getItemStack()) != null)
+					{
+						changed = true;
+						throw new GridAccessException();
+					}
+
+					final IAEItemStack acquired = Platform.poweredExtraction(src, this.destination, itemStack, this.interfaceRequestSource);
+					if (acquired != null)
+					{
+						changed = true;
+						final ItemStack issue = adaptor.addItems(acquired.getItemStack());
+						if (issue != null)
+							throw new IllegalStateException("bad attempt at managing inventory. ( addItems )");
+					}
+					else
+						changed = this.handleCrafting(x, adaptor, itemStack) || changed;
+				}
+				else if (itemStack.getStackSize() < 0)
+				{
+					IAEItemStack toStore = itemStack.copy();
+					toStore.setStackSize(-toStore.getStackSize());
+
+					long diff = toStore.getStackSize();
+
+					// make sure strange things didn't happen...
+					final ItemStack canExtract = adaptor.simulateRemove((int) diff, toStore.getItemStack(), null);
+					if (canExtract == null || canExtract.stackSize != diff)
+					{
+						changed = true;
+						throw new GridAccessException();
+					}
+
+					toStore = Platform.poweredInsert(src, this.destination, toStore, this.interfaceRequestSource);
+
+					if (toStore != null)
+						diff -= toStore.getStackSize();
+
+					if (diff != 0)
+					{
+						// extract items!
+						changed = true;
+						final ItemStack removed = adaptor.removeItems((int) diff, null, null);
+						if (removed == null)
+							throw new IllegalStateException("bad attempt at managing inventory. ( removeItems )");
+						else if (removed.stackSize != diff)
+							throw new IllegalStateException("bad attempt at managing inventory. ( removeItems )");
+					}
+				}
+				// else wtf?
 			}
-			else if (itemStack.getStackSize() < 0)
+			catch (final GridAccessException e)
 			{
-				IAEItemStack toStore = itemStack.copy();
-				toStore.setStackSize(-toStore.getStackSize());
-
-				long diff = toStore.getStackSize();
-
-				// make sure strange things didn't happen...
-				final ItemStack canExtract = adaptor.simulateRemove((int) diff, toStore.getItemStack(), null);
-				if (canExtract == null || canExtract.stackSize != diff)
-				{
-					changed = true;
-					throw new GridAccessException();
-				}
-
-				toStore = Platform.poweredInsert(src, this.destination, toStore, this.interfaceRequestSource);
-
-				if (toStore != null)
-					diff -= toStore.getStackSize();
-
-				if (diff != 0)
-				{
-					// extract items!
-					changed = true;
-					final ItemStack removed = adaptor.removeItems((int) diff, null, null);
-					if (removed == null)
-						throw new IllegalStateException("bad attempt at managing inventory. ( removeItems )");
-					else if (removed.stackSize != diff)
-						throw new IllegalStateException("bad attempt at managing inventory. ( removeItems )");
-				}
+				// :P
 			}
-			// else wtf?
+
+			if (changed)
+				this.updatePlan(x);
+			return changed;
 		}
-		catch (final GridAccessException e)
+		finally
 		{
-			// :P
+			this.isWorking = false;
 		}
-
-		if (changed)
-			this.updatePlan(x);
-
-		this.isWorking = false;
-		return changed;
 	}
 
 	private InventoryAdaptor getAdaptor(final int slot)

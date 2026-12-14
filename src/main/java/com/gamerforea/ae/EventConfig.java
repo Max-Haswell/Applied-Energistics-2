@@ -55,7 +55,6 @@ public final class EventConfig
 	public static boolean optimizeEnergyGridCache = false;
 	public static boolean speculativeOptimizations = true;
 	public static boolean disableRecipeFallback = false;
-	public static boolean fixCraftGridUpdating = false;
 	public static boolean fixNetworkListenersConcurrency = false;
 	public static boolean strictReadOnlyCollection = false;
 	public static boolean gridProfiling = false;
@@ -141,8 +140,6 @@ public final class EventConfig
 		disableRecipeFallback = readBoolean(config, "disableRecipeFallback", CATEGORY_PERFORMANCE, disableRecipeFallback, CATEGORY_PERFORMANCE,
 				"Disable fallback recipe matching in Molecular Assemblers.");
 
-		fixCraftGridUpdating = readBoolean(config, "fixCraftGridUpdating", CATEGORY_OTHER_STRICT, fixCraftGridUpdating, Configuration.CATEGORY_GENERAL,
-				"Enable the experimental crafting-grid update fix.");
 		fixNetworkListenersConcurrency = readBoolean(config, "fixNetworkListenersConcurrency", CATEGORY_OTHER_STRICT, fixNetworkListenersConcurrency, Configuration.CATEGORY_GENERAL,
 				"Fix concurrent modification while updating NetworkMonitor listeners.");
 		strictReadOnlyCollection = readBoolean(config, "strictReadOnlyCollection", CATEGORY_OTHER_STRICT, strictReadOnlyCollection, Configuration.CATEGORY_GENERAL,

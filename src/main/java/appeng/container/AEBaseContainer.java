@@ -942,7 +942,7 @@ public abstract class AEBaseContainer extends Container
 				int machineCount = 0;
 				for (final IGridNode gridNode : machineList)
 				{
-					if (machineCount > AEConfig.instance.maxMachineChecks)
+					if (machineCount >= AEConfig.instance.maxMachineChecks)
 						break;
 					machineCount++;
 					final IGridHost machine = gridNode.getMachine();

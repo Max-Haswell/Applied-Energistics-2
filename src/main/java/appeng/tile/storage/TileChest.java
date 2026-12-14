@@ -125,6 +125,13 @@ public class TileChest extends AENetworkPowerTile
 	private void recalculateDisplay()
 	{
 		final int oldState = this.state;
+		if (!Platform.isClient())
+		{
+			if (this.worldObj.getTotalWorldTime() - this.lastStateChange > 8)
+				this.state = 0;
+			else
+				this.state &= 0x24924924; // Preserve recent blink flags while rebuilding server-side cell status bits.
+		}
 
 		for (int x = 0; x < this.getCellCount(); x++)
 		{

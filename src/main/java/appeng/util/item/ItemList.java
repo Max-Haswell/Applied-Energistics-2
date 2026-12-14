@@ -211,7 +211,7 @@ public final class ItemList implements IItemList<IAEItemStack>
 			return new MeaningfulItemHybridIterator<>(this.records, this.unorderedRecords);
 		// TODO gamerforEA code end
 
-		return new MeaningfulItemIterator<>(this.records.values().iterator());
+		return new MeaningfulItemIterator<>(this.records.values().iterator(), this.records::remove);
 	}
 
 	@Override
@@ -250,14 +250,17 @@ public final class ItemList implements IItemList<IAEItemStack>
 	// TODO gamerforEA code start
 	private static final class MeaningfulItemHybridIterator<T extends IAEItemStack> implements Iterator<T>
 	{
-		// private final Map<T, T> parentPrimary;
+		private final Map<T, T> parentPrimary;
 		private final Map<T, T> parentSecondary;
 		private final Iterator<T> parentPrimaryIterator;
 		private T next;
+		private T lastReturned;
+		private boolean nextReady;
+		private boolean canRemove;
 
-		public MeaningfulItemHybridIterator(Map<T, T> parentPrimary, Map<T, T> parentSecondary)
+		public MeaningfulItemHybridIterator(final Map<T, T> parentPrimary, final Map<T, T> parentSecondary)
 		{
-			// this.parentPrimary = parentPrimary;
+			this.parentPrimary = parentPrimary;
 			this.parentSecondary = parentSecondary;
 			this.parentPrimaryIterator = parentPrimary.values().iterator();
 		}
@@ -265,42 +268,51 @@ public final class ItemList implements IItemList<IAEItemStack>
 		@Override
 		public boolean hasNext()
 		{
+			if (this.nextReady)
+				return true;
+
 			while (this.parentPrimaryIterator.hasNext())
 			{
-				this.next = this.parentPrimaryIterator.next();
-
-				if (this.next.isMeaningful())
+				final T candidate = this.parentPrimaryIterator.next();
+				if (candidate.isMeaningful())
+				{
+					this.next = candidate;
+					this.nextReady = true;
 					return true;
+				}
 
-				this.parentPrimaryIterator.remove(); // self cleaning :3
-				this.parentSecondary.remove(this.next);
+				this.parentPrimary.remove(candidate);
+				this.parentSecondary.remove(candidate);
 			}
 
-			this.next = null;
 			return false;
 		}
 
 		@Override
 		public T next()
 		{
-			if (this.next == null)
+			if (!this.hasNext())
 				throw new NoSuchElementException();
-			return this.next;
+
+			this.lastReturned = this.next;
+			this.next = null;
+			this.nextReady = false;
+			this.canRemove = true;
+			return this.lastReturned;
 		}
 
 		@Override
 		public void remove()
 		{
-			if (this.next == null)
-			{
-				if (this.parentPrimaryIterator.hasNext())
-					this.next = this.parentPrimaryIterator.next();
-				else
-					throw new NoSuchElementException();
-			}
+			if (!this.canRemove)
+				throw new IllegalStateException();
 
-			this.parentPrimaryIterator.remove();
-			this.parentSecondary.remove(this.next);
+			// Both backing maps are concurrent, so removing the last result directly is safe
+			// even if hasNext() has already advanced the weakly-consistent primary iterator.
+			this.parentPrimary.remove(this.lastReturned);
+			this.parentSecondary.remove(this.lastReturned);
+			this.lastReturned = null;
+			this.canRemove = false;
 		}
 	}
 	// TODO gamerforEA code end

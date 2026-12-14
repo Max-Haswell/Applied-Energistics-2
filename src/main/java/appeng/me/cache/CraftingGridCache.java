@@ -50,7 +50,6 @@ import appeng.tile.crafting.TileCraftingStorageTile;
 import appeng.tile.crafting.TileCraftingTile;
 import appeng.util.ItemSorters;
 import appeng.util.Platform;
-import com.gamerforea.ae.EventConfig;
 import com.google.common.collect.*;
 import net.minecraft.world.World;
 
@@ -208,8 +207,7 @@ public class CraftingGridCache
 
 	private void updatePatterns()
 	{
-		final Map<IAEStack<?>, ImmutableList<ICraftingPatternDetails>> oldItems =
-				EventConfig.fixCraftGridUpdating ? ImmutableMap.copyOf(this.craftableItems) : this.craftableItems;
+		final Map<IAEStack<?>, ImmutableList<ICraftingPatternDetails>> oldItems = ImmutableMap.copyOf(this.craftableItems);
 		final Set<IAEStack<?>> oldEmitableItems = ImmutableSet.copyOf(this.emitableMediums.keySet());
 
 		// erase list.

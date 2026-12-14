@@ -89,8 +89,11 @@ public class GridStorageCache implements IStorageGrid
 			final ICellContainer cc = (ICellContainer) machine;
 
 			this.getGrid().postEvent(new MENetworkCellArrayUpdate());
-			this.removeCellProvider(cc, new CellChangeTracker()).applyChanges();
+			final CellChangeTracker tracker = new CellChangeTracker();
+			this.removeCellProvider(cc, tracker);
+			this.activeCellProviders.remove(cc);
 			this.inactiveCellProviders.remove(cc);
+			tracker.applyChanges();
 		}
 
 		if (machine instanceof IStackWatcherHost)
@@ -162,8 +165,13 @@ public class GridStorageCache implements IStorageGrid
 
 			for (final IAEStackType<?> type : AEStackTypeRegistry.getAllTypes())
 			{
+				final NetworkInventoryHandler<?> network = this.inventoryHandlers.get(type);
 				for (final IMEInventoryHandler<?> handler : cc.getCellArray(type))
+				{
+					if (network != null && this.inventoryHandlers.get(type) == network)
+						((NetworkInventoryHandler) network).addNewStorage(handler);
 					tracker.postChanges(type, 1, handler, actionSrc);
+				}
 			}
 		}
 
@@ -300,15 +308,28 @@ public class GridStorageCache implements IStorageGrid
 	@Override
 	public void registerCellProvider(final ICellProvider provider)
 	{
+		if (this.activeCellProviders.contains(provider))
+			return;
+
 		this.inactiveCellProviders.add(provider);
+		if (provider instanceof IActionHost)
+		{
+			final IGridNode node = ((IActionHost) provider).getActionableNode();
+			if (node == null || !node.isActive())
+				return;
+		}
+
 		this.addCellProvider(provider, new CellChangeTracker()).applyChanges();
 	}
 
 	@Override
 	public void unregisterCellProvider(final ICellProvider provider)
 	{
-		this.removeCellProvider(provider, new CellChangeTracker()).applyChanges();
+		final CellChangeTracker tracker = new CellChangeTracker();
+		this.removeCellProvider(provider, tracker);
+		this.activeCellProviders.remove(provider);
 		this.inactiveCellProviders.remove(provider);
+		tracker.applyChanges();
 	}
 
 	@Override

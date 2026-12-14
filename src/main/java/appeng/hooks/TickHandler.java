@@ -154,10 +154,18 @@ public class TickHandler
 	@SubscribeEvent
 	public void onChunkLoad(final ChunkEvent.Load load)
 	{
-		for (final Object te : load.getChunk().chunkTileEntityMap.values())
+		final Chunk chunk = load.getChunk();
+		for (final Object te : chunk.chunkTileEntityMap.values())
 		{
 			if (te instanceof AEBaseTile)
 				((AEBaseTile) te).onChunkLoad();
+		}
+
+		if (EventConfig.experimentalChunkDupeFix)
+		{
+			// Chunk unload temporarily unregisters storage buses that target that chunk.
+			for (final Grid grid : this.getRepo().networks)
+				restoreStorageBusProviders(chunk, grid);
 		}
 	}
 
@@ -168,18 +176,16 @@ public class TickHandler
 		if (!EventConfig.experimentalChunkDupeFix)
 			return;
 
-		Chunk chunk = event.getChunk();
-		int chunkX = chunk.xPosition;
-		int chunkZ = chunk.zPosition;
-		for (Grid grid : this.getRepo().networks)
+		final Chunk chunk = event.getChunk();
+		for (final Grid grid : this.getRepo().networks)
 		{
-			checkStorageBus(chunkX, chunkZ, grid);
+			checkStorageBus(chunk, grid);
 			if (!EventConfig.fastChunkDupeFix)
-				checkImportExportBus(chunkX, chunkZ, grid);
+				checkImportExportBus(chunk, grid);
 		}
 	}
 
-	private static void checkStorageBus(int chunkX, int chunkZ, Grid grid)
+	private static void checkStorageBus(final Chunk chunk, final Grid grid)
 	{
 		IStorageGrid storageGrid = grid.getCache(IStorageGrid.class);
 		if (storageGrid != null)
@@ -191,7 +197,7 @@ public class TickHandler
 				if (host instanceof PartStorageBus)
 				{
 					PartStorageBus bus = (PartStorageBus) host;
-					if (needUnregister(bus, chunkX, chunkZ))
+					if (needUnregister(bus, chunk))
 					{
 						if (partsForUnregister == null)
 							partsForUnregister = new ArrayList<>(1);
@@ -208,7 +214,34 @@ public class TickHandler
 		}
 	}
 
-	private static void checkImportExportBus(int chunkX, int chunkZ, Grid grid)
+	private static void restoreStorageBusProviders(final Chunk chunk, final Grid grid)
+	{
+		final IStorageGrid storageGrid = grid.getCache(IStorageGrid.class);
+		if (storageGrid == null)
+			return;
+
+		for (final IGridNode node : getMachines(grid, PartStorageBus.class))
+		{
+			final IGridHost host = node.getMachine();
+			if (!(host instanceof PartStorageBus))
+				continue;
+
+			final PartStorageBus bus = (PartStorageBus) host;
+			final TileEntity tile = bus.getTile();
+			if (tile == null || tile.getWorldObj() != chunk.worldObj)
+				continue;
+
+			final int busChunkX = tile.xCoord >> 4;
+			final int busChunkZ = tile.zCoord >> 4;
+			if (busChunkX == chunk.xPosition && busChunkZ == chunk.zPosition)
+				continue;
+
+			if (needUnregister(bus, chunk))
+				storageGrid.registerCellProvider(bus);
+		}
+	}
+
+	private static void checkImportExportBus(final Chunk chunk, final Grid grid)
 	{
 		List<PartSharedItemBus> partsForUnregister = null;
 		for (IGridNode node : getMachines(grid, PartImportBus.class))
@@ -217,7 +250,7 @@ public class TickHandler
 			if (host instanceof PartSharedItemBus)
 			{
 				PartSharedItemBus bus = (PartSharedItemBus) host;
-				if (needUnregister(bus, chunkX, chunkZ))
+				if (needUnregister(bus, chunk))
 				{
 					if (partsForUnregister == null)
 						partsForUnregister = new ArrayList<>(1);
@@ -231,7 +264,7 @@ public class TickHandler
 			if (host instanceof PartSharedItemBus)
 			{
 				PartSharedItemBus bus = (PartSharedItemBus) host;
-				if (needUnregister(bus, chunkX, chunkZ))
+				if (needUnregister(bus, chunk))
 				{
 					if (partsForUnregister == null)
 						partsForUnregister = new ArrayList<>(1);
@@ -252,13 +285,15 @@ public class TickHandler
 		return grid instanceof Grid ? ((Grid) grid).getMachinesFast(clazz) : grid.getMachines(clazz);
 	}
 
-	private static boolean needUnregister(AEBasePart part, int chunkX, int chunkZ)
+	private static boolean needUnregister(final AEBasePart part, final Chunk chunk)
 	{
-		TileEntity tile = part.getTile();
-		if (tile != null)
+		final TileEntity tile = part.getTile();
+		if (tile != null && tile.getWorldObj() == chunk.worldObj)
 		{
-			int busChunkX = tile.xCoord >> 4;
-			int busChunkZ = tile.zCoord >> 4;
+			final int chunkX = chunk.xPosition;
+			final int chunkZ = chunk.zPosition;
+			final int busChunkX = tile.xCoord >> 4;
+			final int busChunkZ = tile.zCoord >> 4;
 
 			if (busChunkX == chunkX && busChunkZ == chunkZ)
 				return true;

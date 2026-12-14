@@ -222,6 +222,15 @@ public class TileDrive extends AENetworkInvTile implements IChestOrDrive, IPrior
 
 	private void recalculateDisplay()
 	{
+		final int oldState = this.state;
+		if (!Platform.isClient())
+		{
+			if (this.worldObj.getTotalWorldTime() - this.lastStateChange > 8)
+				this.state = 0;
+			else
+				this.state &= 0x24924924; // Preserve recent blink flags while rebuilding server-side cell status bits.
+		}
+
 		final boolean currentActive = this.getProxy().isActive();
 		if (currentActive)
 			this.state |= 0x80000000;
@@ -246,7 +255,6 @@ public class TileDrive extends AENetworkInvTile implements IChestOrDrive, IPrior
 			this.state |= this.getCellStatus(x) << 3 * x;
 		}
 
-		final int oldState = 0;
 		if (oldState != this.state)
 			this.markForUpdate();
 	}

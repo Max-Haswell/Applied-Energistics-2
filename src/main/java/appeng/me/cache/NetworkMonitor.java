@@ -34,9 +34,7 @@ import appeng.me.storage.ItemWatcher;
 import appeng.util.IterationCounter;
 import com.gamerforea.ae.EventConfig;
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.Lists;
 
-import javax.annotation.Nonnegative;
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import java.util.*;
@@ -45,8 +43,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class NetworkMonitor<T extends IAEStack<T>> implements IMEMonitor<T>
 {
-	@Nonnull
-	private static final Deque<NetworkMonitor<?>> GLOBAL_DEPTH = Lists.newLinkedList();
+	private static final ThreadLocal<Deque<NetworkMonitor<?>>> GLOBAL_DEPTH = ThreadLocal.withInitial(ArrayDeque::new);
 
 	@Nonnull
 	private final GridStorageCache myGridCache;
@@ -66,8 +63,7 @@ public class NetworkMonitor<T extends IAEStack<T>> implements IMEMonitor<T>
 	private boolean sendEvent = false;
 	private boolean hasChanged = false;
 	private volatile boolean locked;
-	@Nonnegative
-	private int localDepthSemaphore = 0;
+	private final ThreadLocal<Integer> localDepthSemaphore = new ThreadLocal<>();
 
 	@SuppressWarnings("unchecked")
 	public NetworkMonitor(final GridStorageCache cache, final IAEStackType<?> stackType)
@@ -80,6 +76,31 @@ public class NetworkMonitor<T extends IAEStack<T>> implements IMEMonitor<T>
 	public void setLocked(final boolean locked)
 	{
 		this.locked = locked;
+	}
+
+	private int getLocalDepth()
+	{
+		final Integer depth = this.localDepthSemaphore.get();
+		return depth == null ? 0 : depth;
+	}
+
+	private void incrementLocalDepth()
+	{
+		this.localDepthSemaphore.set(this.getLocalDepth() + 1);
+	}
+
+	private int decrementLocalDepth()
+	{
+		final int depth = this.getLocalDepth();
+		if (depth <= 0)
+			throw new IllegalStateException("Unbalanced NetworkMonitor depth");
+
+		if (depth == 1)
+			this.localDepthSemaphore.remove();
+		else
+			this.localDepthSemaphore.set(depth - 1);
+
+		return depth - 1;
 	}
 
 	@Override
@@ -110,11 +131,18 @@ public class NetworkMonitor<T extends IAEStack<T>> implements IMEMonitor<T>
 		if (mode == Actionable.SIMULATE)
 			return this.getHandler().extractItems(request, mode, src);
 
-		this.localDepthSemaphore++;
-		final T leftover = this.getHandler().extractItems(request, mode, src);
-		this.localDepthSemaphore--;
+		this.incrementLocalDepth();
+		final T leftover;
+		try
+		{
+			leftover = this.getHandler().extractItems(request, mode, src);
+		}
+		finally
+		{
+			this.decrementLocalDepth();
+		}
 
-		if (this.localDepthSemaphore == 0)
+		if (this.getLocalDepth() == 0)
 			this.monitorDifference(request.copy(), leftover, true, src);
 
 		return leftover;
@@ -173,11 +201,18 @@ public class NetworkMonitor<T extends IAEStack<T>> implements IMEMonitor<T>
 		if (mode == Actionable.SIMULATE)
 			return this.getHandler().injectItems(input, mode, src);
 
-		this.localDepthSemaphore++;
-		final T leftover = this.getHandler().injectItems(input, mode, src);
-		this.localDepthSemaphore--;
+		this.incrementLocalDepth();
+		final T leftover;
+		try
+		{
+			leftover = this.getHandler().injectItems(input, mode, src);
+		}
+		finally
+		{
+			this.decrementLocalDepth();
+		}
 
-		if (this.localDepthSemaphore == 0)
+		if (this.getLocalDepth() == 0)
 			this.monitorDifference(input.copy(), leftover, false, src);
 
 		return leftover;
@@ -264,77 +299,90 @@ public class NetworkMonitor<T extends IAEStack<T>> implements IMEMonitor<T>
 
 	protected void postChange(final boolean add, final Iterable<T> changes, final BaseActionSource src)
 	{
-		if (this.localDepthSemaphore > 0 || GLOBAL_DEPTH.contains(this))
+		if (this.getLocalDepth() > 0)
 			return;
 
-		GLOBAL_DEPTH.push(this);
-		this.localDepthSemaphore++;
+		final Deque<NetworkMonitor<?>> globalDepth = GLOBAL_DEPTH.get();
+		if (globalDepth.contains(this))
+			return;
 
-		this.sendEvent = true;
-
-		this.notifyListenersOfChange(changes, src);
-
-		for (final T changedItem : changes)
+		globalDepth.push(this);
+		this.incrementLocalDepth();
+		try
 		{
-			T difference = changedItem;
+			this.sendEvent = true;
+			this.notifyListenersOfChange(changes, src);
 
-			if (!add && changedItem != null)
+			for (final T changedItem : changes)
 			{
-				difference = changedItem.copy();
-				difference.setStackSize(-changedItem.getStackSize());
-			}
-
-			if (this.myGridCache.getInterestManager().containsKey(changedItem))
-			{
-				final Collection<ItemWatcher> list = this.myGridCache.getInterestManager().get(changedItem);
-
-				if (!list.isEmpty())
+				T difference = changedItem;
+				if (!add && changedItem != null)
 				{
-					// TODO gamerforEA code replace, old code:
-					// IAEStack fullStack = this.getStorageList().findPrecise(changedItem);
-					IItemList<T> storageList = this.getStorageList();
-					IAEStack fullStack = storageList.findPrecise(changedItem);
+					difference = changedItem.copy();
+					difference.setStackSize(-changedItem.getStackSize());
+				}
 
-					boolean optimize = EventConfig.optimizeNetworkPostChange;
-					if (!optimize)
-						storageList = null;
-					// TODO gamerforEA code end
-
-					if (fullStack == null)
+				if (this.myGridCache.getInterestManager().containsKey(changedItem))
+				{
+					final Collection<ItemWatcher> list = this.myGridCache.getInterestManager().get(changedItem);
+					if (!list.isEmpty())
 					{
-						fullStack = changedItem.copy();
-						fullStack.setStackSize(0);
-					}
+						IItemList<T> storageList = this.getStorageList();
+						IAEStack fullStack = storageList.findPrecise(changedItem);
 
-					this.myGridCache.getInterestManager().enableTransactions();
+						final boolean optimize = EventConfig.optimizeNetworkPostChange;
+						if (!optimize)
+							storageList = null;
 
-					for (final ItemWatcher iw : list)
-					{
-						// TODO gamerforEA code replace, old code:
-						// iw.getHost().onStackChange(this.getStorageList(), fullStack, difference, src, this.getChannel());
-						if (optimize)
+						if (fullStack == null)
 						{
-							if (storageList == null)
-								storageList = this.getStorageList();
-							boolean storageListDirty = iw.getHost().onStackChangeAdv(storageList, fullStack, difference, src, this.myStackType);
-							if (storageListDirty)
-								storageList = null;
+							fullStack = changedItem.copy();
+							fullStack.setStackSize(0);
 						}
-						else
-iw.getHost().onStackChange(this.getStorageList(), fullStack, difference, src, this.myStackType);
-						// TODO gamerforEA code end
-					}
 
-					this.myGridCache.getInterestManager().disableTransactions();
+						this.myGridCache.getInterestManager().enableTransactions();
+						try
+						{
+							for (final ItemWatcher iw : list)
+							{
+								if (optimize)
+								{
+									if (storageList == null)
+										storageList = this.getStorageList();
+									final boolean storageListDirty = iw.getHost().onStackChangeAdv(
+											storageList, fullStack, difference, src, this.myStackType);
+									if (storageListDirty)
+										storageList = null;
+								}
+								else
+									iw.getHost().onStackChange(this.getStorageList(), fullStack, difference, src,
+											this.myStackType);
+							}
+						}
+						finally
+						{
+							this.myGridCache.getInterestManager().disableTransactions();
+						}
+					}
 				}
 			}
 		}
+		finally
+		{
+			final NetworkMonitor<?> last = globalDepth.poll();
+			try
+			{
+				this.decrementLocalDepth();
+			}
+			finally
+			{
+				if (globalDepth.isEmpty())
+					GLOBAL_DEPTH.remove();
+			}
 
-		final NetworkMonitor<?> last = GLOBAL_DEPTH.pop();
-		this.localDepthSemaphore--;
-
-		if (last != this)
-			throw new IllegalStateException("Invalid Access to Networked Storage API detected.");
+			if (last != this)
+				throw new IllegalStateException("Invalid Access to Networked Storage API detected.");
+		}
 	}
 
 	void forceUpdate()
