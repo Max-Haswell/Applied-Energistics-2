@@ -109,6 +109,10 @@ DEPENDENCIES = (
 
 def request(url, accept):
     headers = {"Accept": accept, "User-Agent": USER_AGENT}
+    if urllib.parse.urlparse(url).hostname == "api.github.com":
+        token = os.environ.get("GITHUB_TOKEN")
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
     http_request = urllib.request.Request(url, headers=headers)
     retryable_statuses = {408, 425, 429, 500, 502, 503, 504}
 
