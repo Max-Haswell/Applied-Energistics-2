@@ -58,7 +58,7 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF_TYPE" == "branch" ]]; then
             release_tags="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[].tag_name')"
             latest_release_number="$(printf '%s\n' "$release_tags" \
-              | grep -E '^rv3-beta-v1108-GTNH-v[0-9]+$' \
+              | grep -E '^v1108-GTNH-v[0-9]+$' \
               | grep -oE '[0-9]+$' \
               | sort -n \
               | tail -n 1 || true)"
@@ -285,8 +285,12 @@ jobs:
             exit 1
           fi
 
-          release_tag="$client_version"
-          release_title="Applied Energistics 2 - ${client_version}"
+          if [[ ! "$client_version" =~ ^rv3-beta-v1108-GTNH-v[0-9]+$ ]]; then
+            echo "::error::Unexpected release artifact version: $client_version"
+            exit 1
+          fi
+          release_tag="${client_version#rv3-beta-}"
+          release_title="Applied Energistics 2 - ${release_tag}"
 
           release_notes=$(cat <<EOF
           ### Установка
