@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -45,7 +46,25 @@ DEPENDENCIES = (
 
 def request(url, accept):
     headers = {"Accept": accept, "User-Agent": USER_AGENT}
-    return urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=45)
+    request = urllib.request.Request(url, headers=headers)
+    retryable_statuses = {408, 425, 429, 500, 502, 503, 504}
+
+    for attempt in range(4):
+        try:
+            return urllib.request.urlopen(request, timeout=45)
+        except urllib.error.HTTPError as error:
+            if error.code not in retryable_statuses or attempt == 3:
+                raise
+            error.close()
+        except urllib.error.URLError:
+            if attempt == 3:
+                raise
+
+        delay = 2 ** attempt
+        print(f"Transient GitHub request failure; retrying in {delay}s (attempt {attempt + 2}/4).")
+        time.sleep(delay)
+
+    raise RuntimeError("GitHub request retry loop ended unexpectedly")
 
 
 def sha256_file(path):
@@ -129,7 +148,9 @@ def install_asset(dependency_name, asset):
                 with temporary.open("wb") as output:
                     shutil.copyfileobj(response, output, length=1024 * 1024)
         except (urllib.error.URLError, urllib.error.HTTPError, KeyError) as error:
-            raise RuntimeError(f"Could not download {dependency_name} asset {asset.get('name', '')}") from error
+            raise RuntimeError(
+                f"Could not download {dependency_name} asset {asset.get('name', '')}: {error}"
+            ) from error
 
         expected_size = asset.get("size")
         if expected_size is not None and temporary.stat().st_size != expected_size:
