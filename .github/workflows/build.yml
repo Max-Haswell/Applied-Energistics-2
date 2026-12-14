@@ -42,18 +42,31 @@ jobs:
           if (( gradle_status != 0 )); then
             failure_details=$(python3 - "$RUNNER_TEMP/gradle-build.log" <<'PY'
           from pathlib import Path
+          import re
           import sys
 
           lines = Path(sys.argv[1]).read_text(errors="replace").splitlines()
-          errors = []
+          diagnostics = []
           for index, line in enumerate(lines):
-              if " error:" in line or "cannot find symbol" in line:
-                  errors.extend(lines[max(0, index - 1):min(len(lines), index + 5)])
-          diagnostics = list(dict.fromkeys(errors))
-          selected = diagnostics if diagnostics else lines[-80:]
-          details = "\n".join(selected)
-          details = details[-12000:]
-          details = details.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              if " error:" not in line:
+                  continue
+              match = re.search(r"([^/\\:]+\.java):(\d+): error: (.*)$", line)
+              if not match:
+                  diagnostics.append(line)
+                  continue
+              detail = f"{match.group(1)}:{match.group(2)} {match.group(3)}"
+              for context in lines[index + 1:index + 7]:
+                  if context.lstrip().startswith(("symbol:", "location:")):
+                      detail += " | " + context.strip()
+                  if " error:" in context:
+                      break
+              diagnostics.append(detail)
+          if diagnostics:
+              details = f"Java compiler diagnostics ({len(diagnostics)} errors):\\n" + "\\n".join(diagnostics)
+          else:
+              details = "\\n".join(lines[-80:])
+          details = details[:1800]
+          details = details.replace("%", "%25").replace("\\r", "%0D").replace("\\n", "%0A")
           print(details)
           PY
             )
