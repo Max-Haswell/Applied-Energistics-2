@@ -28,7 +28,7 @@ DEPENDENCIES = (
         "repository": "Applied-Energistics-2-Unofficial",
         "tag_prefix": "rv3-beta-",
         # Each cap increase is verified against this branch's legacy source overlays.
-        "max_tag_number": 144,
+        "max_tag_number": 235,
         "artifact_asset": re.compile(r"^appliedenergistics2-(?:1\.7\.10-)?rv3-beta-\d+-GTNH-dev\.jar$"),
         "source_asset": re.compile(r"^appliedenergistics2-(?:1\.7\.10-)?rv3-beta-\d+-GTNH-sources\.jar$"),
         "additional_required_assets": {
@@ -40,11 +40,11 @@ DEPENDENCIES = (
         "name": "GT5-Unofficial API (required by compatible GTNH AE2)",
         "owner": "GTNewHorizons",
         "repository": "GT5-Unofficial",
-        "tag_prefix": "5.09.41.18",
-        "fixed_release_tag": "5.09.41.18",
-        "artifact_asset": re.compile(r"^gregtech-1\.7\.10-5\.09\.41\.18-dev\.jar$"),
-        "source_asset": re.compile(r"^gregtech-1\.7\.10-5\.09\.41\.18-sources\.jar$"),
-        "cleanup_patterns": ("gregtech-1.7.10-*-dev.jar", "gregtech-1.7.10-*-sources.jar"),
+        "tag_prefix": "5.09.43.50",
+        "fixed_release_tag": "5.09.43.50",
+        "artifact_asset": re.compile(r"^gregtech-(?:1\.7\.10-)?5\.09\.43\.50-dev\.jar$"),
+        "source_asset": re.compile(r"^gregtech-(?:1\.7\.10-)?5\.09\.43\.50-sources\.jar$"),
+        "cleanup_patterns": ("gregtech-*-dev.jar", "gregtech-*-sources.jar"),
     },
     {
         "name": "EventHelper",
