@@ -2,6 +2,8 @@ name: Build release artifact
 
 on:
   push:
+    branches:
+      - '**'
   pull_request:
   workflow_dispatch:
 
@@ -18,7 +20,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v7
 
-      - name: Update EventHelper to the latest stable release
+      - name: Update EventHelper and GTNH CodeChickenCore
         run: python3 scripts/update_dependencies.py
 
       - name: Set up Java 8
@@ -68,3 +70,50 @@ jobs:
           path: build/libs/*.jar
           if-no-files-found: error
           retention-days: 90
+
+  publish-release:
+    name: Publish GitHub Release
+    if: github.event_name == 'push' && github.ref_type == 'branch'
+    needs: build
+    runs-on: ubuntu-22.04
+    permissions:
+      actions: read
+      contents: write
+
+    steps:
+      - name: Download release JAR
+        uses: actions/download-artifact@v8
+        with:
+          name: appliedenergistics2-release-${{ github.run_number }}-${{ github.run_attempt }}
+          path: release-assets
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          jars=(release-assets/*.jar)
+          if (( ${#jars[@]} != 1 )); then
+            echo "::error::Expected exactly one release JAR, found ${#jars[@]}"
+            exit 1
+          fi
+
+          jar_name="${jars[0]##*/}"
+          mod_version="${jar_name#appliedenergistics2-}"
+          mod_version="${mod_version%.jar}"
+          release_tag="${mod_version}-build-${GITHUB_RUN_NUMBER}"
+          release_title="Applied Energistics 2 ${mod_version} — build ${GITHUB_RUN_NUMBER}"
+          release_notes=$(printf 'Automated build from branch `%s` at commit `%s`.\n\nThe latest stable EventHelper and GTNH CodeChickenCore releases were downloaded before compilation.' "$GITHUB_REF_NAME" "$GITHUB_SHA")
+
+          if gh release view "$release_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$release_tag" "${jars[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$release_tag" "${jars[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "$release_title" \
+              --notes "$release_notes" \
+              --prerelease
+          fi
