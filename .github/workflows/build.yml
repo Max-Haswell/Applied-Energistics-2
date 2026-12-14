@@ -65,7 +65,7 @@ jobs:
               details = f"Java compiler diagnostics ({len(diagnostics)} errors):\\n" + "\\n".join(diagnostics)
           else:
               details = "\\n".join(lines[-80:])
-          details = details[:1800]
+          details = details[:12000]
           details = details.replace("%", "%25").replace("\\r", "%0D").replace("\\n", "%0A")
           print(details)
           PY
