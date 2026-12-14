@@ -1,0 +1,51 @@
+name: Build release artifact
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Minecraft 1.7.10 mod
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Update EventHelper to the latest stable release
+        run: python3 scripts/update_dependencies.py
+
+      - name: Set up Java 8
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+          cache: gradle
+
+      - name: Build release JAR
+        run: ./gradlew --no-daemon --stacktrace clean build
+
+      - name: Verify release JAR
+        shell: bash
+        run: |
+          shopt -s nullglob
+          jars=(build/libs/*.jar)
+          if (( ${#jars[@]} == 0 )); then
+            echo "::error::Gradle completed without producing a JAR in build/libs/"
+            exit 1
+          fi
+          printf 'Built release artifact: %s\n' "${jars[@]}"
+
+      - name: Upload release JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: appliedenergistics2-release-${{ github.run_number }}-${{ github.run_attempt }}
+          path: build/libs/*.jar
+          if-no-files-found: error
+          retention-days: 90
