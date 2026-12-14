@@ -114,6 +114,5 @@ jobs:
               --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" \
               --title "$release_title" \
-              --notes "$release_notes" \
-              --prerelease
+              --notes "$release_notes"
           fi
