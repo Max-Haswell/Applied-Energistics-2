@@ -36,10 +36,17 @@ jobs:
           gradle_status=${PIPESTATUS[0]}
           set -e
           if (( gradle_status != 0 )); then
-            while IFS= read -r line; do
-              escaped="${line//'%'/'%25'}"
-              echo "::error title=Gradle build output::$escaped"
-            done < <(tail -n 30 "$RUNNER_TEMP/gradle-build.log")
+            failure_details=$(python3 - "$RUNNER_TEMP/gradle-build.log" <<'PY'
+          from pathlib import Path
+          import sys
+
+          lines = Path(sys.argv[1]).read_text(errors="replace").splitlines()[-80:]
+          details = "\n".join(lines)
+          details = details.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          print(details)
+          PY
+            )
+            echo "::error title=Gradle build diagnostics::$failure_details"
             exit "$gradle_status"
           fi
 
