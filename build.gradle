@@ -79,6 +79,7 @@ dependencies {
 
 jar {
 	classifier = 'client'
+	archiveName = 'Applied.Energistics.2-rv3-beta-v6-client.jar'
 	manifest {
 		attributes 'FMLCorePlugin': 'appeng.transformer.AppEngCore'
 		attributes 'FMLCorePluginContainsFMLMod': 'true'
@@ -90,6 +91,7 @@ jar {
 
 task serverJar(type: Jar) {
 	classifier = 'server'
+	archiveName = 'Applied.Energistics.2-rv3-beta-v6-server.jar'
 	from sourceSets.main.output
 	from sourceSets.server.output
 	from zipTree('lib/' + archivesBaseName + '-' + version + '.jar')

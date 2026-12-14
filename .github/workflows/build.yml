@@ -149,9 +149,9 @@ jobs:
 
           client_name="${client_jar##*/}"
           server_name="${server_jar##*/}"
-          client_version="${client_name#appliedenergistics2-}"
+          client_version="${client_name#Applied.Energistics.2-}"
           client_version="${client_version%-client.jar}"
-          server_version="${server_name#appliedenergistics2-}"
+          server_version="${server_name#Applied.Energistics.2-}"
           server_version="${server_version%-server.jar}"
           if [[ "$client_version" != "$server_version" ]]; then
             echo "::error::Client/server version mismatch: $client_version vs $server_version"
@@ -160,10 +160,8 @@ jobs:
 
           release_tag="${client_version}-build-${GITHUB_RUN_NUMBER}"
           release_title="Applied Energistics 2 - ${client_version}"
-          commit_short="${GITHUB_SHA:0:7}"
-          commit_url="https://github.com/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}"
 
-          release_notes=$(printf '## Внесённые изменения\n\n| # | Описание изменения | Коммит |\n|---|---|---|\n| 1 | AE2 разделён на клиентскую и серверную сборки: клиентский JAR не использует API EventHelper, серверный JAR включает интеграцию и требует EventHelper. | [`%s`](%s) |\n\n## Установка\n\n1. Установите Minecraft 1.7.10 и совместимый Forge (сборка использует Forge 10.13.4.1614).\n2. На клиент поместите `%s` в папку `mods`.\n3. На сервер поместите `%s` в папку `mods` вместо клиентского JAR.\n4. Установите [EventHelper 1.7.10-1.13.8](https://github.com/Max-Haswell/EventHelper/releases/tag/1.7.10-1.13.8) на сервер; клиентская сборка EventHelper не требует. GTNH CodeChickenCore 1.5.2 нужен на клиенте и сервере; он включает CodeChickenLib, отдельный JAR не нужен.\n5. Удалите предыдущие версии AE2 на клиенте и сервере, если они есть.' "$commit_short" "$commit_url" "$client_name" "$server_name")
+          release_notes=$(printf '### Внесённые изменения\n\n| # | Описание изменения | Коммит |\n|---|---|---|\n| 1 | AE2 разделён на клиентскую и серверную сборки: клиентский JAR не использует API EventHelper, серверный JAR включает интеграцию и требует EventHelper. | [`83244cd`](https://github.com/Max-Haswell/Applied-Energistics-2/commit/83244cd562035e6a4118ca3ce6bf46f5087e4ec2) |\n\n---\n\n### Установка\n\n1. Установите Minecraft 1.7.10 и совместимый Forge (сборка использует Forge 10.13.4.1614).\n\n2. На клиент поместите `%s` в папку `mods`.\n\n3. На сервер поместите `%s` в папку `mods` вместо клиентского JAR.\n\n4. Установите на сервер [EventHelper](https://github.com/Max-Haswell/EventHelper/releases). Клиентская сборка не требует EventHelper.\n\n5. Удалите предыдущие версии AE2 на клиенте и сервере, если они есть.' "$client_name" "$server_name")
 
           if gh release view "$release_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$release_tag" "$client_jar" "$server_jar" --clobber --repo "$GITHUB_REPOSITORY"
