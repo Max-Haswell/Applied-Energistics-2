@@ -88,6 +88,8 @@ DEPENDENCIES = (
             "Industrial.Craft.2-v*-sources.jar",
             "industrial-craft-2-*-dev.jar",
             "industrial-craft-2-*-dev-sources.jar",
+            "industrialcraft-2-*-dev.jar",
+            "industrialcraft-2-*-dev-sources.jar",
         ),
     },
     {
