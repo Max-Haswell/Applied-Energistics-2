@@ -1359,9 +1359,10 @@ public abstract class AEBaseContainer extends Container
 
 		if (!changedSlots.isEmpty())
 		{
-			for (final ICrafting crafter : this.crafters)
-				NetworkHandler.instance.sendTo(new PacketVirtualSlot(inventoryName, changedSlots),
-						(EntityPlayerMP) crafter);
+			for (final Object crafter : this.crafters)
+				if (crafter instanceof EntityPlayerMP)
+					NetworkHandler.instance.sendTo(new PacketVirtualSlot(inventoryName, changedSlots),
+							(EntityPlayerMP) crafter);
 		}
 	}
 

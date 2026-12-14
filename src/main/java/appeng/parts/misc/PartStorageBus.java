@@ -155,7 +155,7 @@ public class PartStorageBus extends PartUpgradeable implements IStorageBus
 				this.getConfigManager().readFromNBT(tag.getCompoundTag("configManager"));
 
 			final String customName = is.hasDisplayName() ? is.getDisplayName() : null;
-			this.is.setTagCompound(null);
+			this.getItemStack().setTagCompound(null);
 			if (customName != null)
 				this.setCustomName(customName);
 		}
@@ -178,7 +178,7 @@ public class PartStorageBus extends PartUpgradeable implements IStorageBus
 			this.getConfigManager().writeToNBT(configManagerTag);
 			tag.setTag("configManager", configManagerTag);
 
-			final ItemStack copy = this.is.copy();
+			final ItemStack copy = this.getItemStack().copy();
 			copy.setTagCompound(tag);
 			if (this.hasCustomName())
 				copy.setStackDisplayName(this.getCustomName());
