@@ -29,7 +29,10 @@ import appeng.debug.ToolReplicatorCard;
 import appeng.items.materials.MaterialType;
 import appeng.items.misc.ItemCrystalSeed;
 import appeng.items.misc.ItemEncodedPattern;
+import appeng.items.misc.ItemEncodedUltimatePattern;
+import appeng.items.misc.ItemMEStackPacket;
 import appeng.items.misc.ItemPaintBall;
+import appeng.items.misc.ItemTunnelPattern;
 import appeng.items.parts.ItemFacade;
 import appeng.items.storage.ItemAdvancedStorageCell;
 import appeng.items.storage.ItemBasicStorageCell;
@@ -38,9 +41,14 @@ import appeng.items.storage.ItemExtremeStorageCell;
 import appeng.items.storage.ItemSpatialStorageCell;
 import appeng.items.storage.ItemVoidStorageCell;
 import appeng.items.storage.ItemViewCell;
+import appeng.items.tools.ToolAdvancedNetworkTool;
 import appeng.items.tools.ToolBiometricCard;
+import appeng.items.tools.ToolColorizer;
 import appeng.items.tools.ToolMemoryCard;
 import appeng.items.tools.ToolNetworkTool;
+import appeng.items.tools.ToolNetworkVisualiser;
+import appeng.items.tools.ToolPriorityCard;
+import appeng.items.tools.ToolWirelessKit;
 import appeng.items.tools.powered.*;
 import appeng.items.tools.quartz.*;
 import com.gamerforea.ae.EventConfig;
@@ -73,6 +81,8 @@ public final class ApiItems implements IItems
 	private final IItemDefinition massCannon;
 	private final IItemDefinition memoryCard;
 	private final IItemDefinition networkTool;
+	private final IItemDefinition advancedNetworkTool;
+	private final IItemDefinition priorityCard;
 	private final IItemDefinition portableCell;
 
 	private final IItemDefinition cellCreative;
@@ -90,6 +100,7 @@ public final class ApiItems implements IItems
 	private final IItemDefinition cellContainer;
 	private final IItemDefinition cellQuantum;
 	private final IItemDefinition cellSingularity;
+	private final IItemDefinition cellUniverse;
 
 	private final IItemDefinition spatialCell2;
 	private final IItemDefinition spatialCell16;
@@ -100,7 +111,10 @@ public final class ApiItems implements IItems
 
 	// rv1
 	private final IItemDefinition encodedPattern;
+	private final IItemDefinition encodedUltimatePattern;
+	private final IItemDefinition encodedTunnelPattern;
 	private final IItemDefinition colorApplicator;
+	private final IItemDefinition colorizer;
 
 	private final IItemDefinition paintBall;
 	private final AEColoredItemDefinition coloredPaintBall;
@@ -111,6 +125,9 @@ public final class ApiItems implements IItems
 	private final IItemDefinition toolMeteoritePlacer;
 	private final IItemDefinition toolDebugCard;
 	private final IItemDefinition toolReplicatorCard;
+	private final IItemDefinition toolNetworkVisualiser;
+	private final IItemDefinition toolWirelessKit;
+	private final IItemDefinition itemMEStackPacket;
 
 	public ApiItems(final DefinitionConstructor constructor)
 	{
@@ -137,6 +154,8 @@ public final class ApiItems implements IItems
 		this.massCannon = constructor.registerItemDefinition(new ToolMassCannon());
 		this.memoryCard = constructor.registerItemDefinition(new ToolMemoryCard());
 		this.networkTool = constructor.registerItemDefinition(new ToolNetworkTool());
+		this.advancedNetworkTool = constructor.registerItemDefinition(new ToolAdvancedNetworkTool());
+		this.priorityCard = constructor.registerItemDefinition(new ToolPriorityCard());
 		this.portableCell = constructor.registerItemDefinition(new ToolPortableCell());
 
 		this.cellCreative = constructor.registerItemDefinition(new ItemCreativeStorageCell());
@@ -157,6 +176,8 @@ public final class ApiItems implements IItems
 				new ItemExtremeStorageCell("Quantum", Integer.MAX_VALUE / 16, 1, 8, 1000D));
 		this.cellSingularity = constructor.registerItemDefinition(
 				new ItemExtremeStorageCell("Singularity", Long.MAX_VALUE / 16, 1, 4096, 15000D));
+		this.cellUniverse = constructor.registerItemDefinition(
+				new ItemExtremeStorageCell("Universe", Long.MAX_VALUE / 16, 63, 16384, 600000D));
 
 		this.spatialCell2 = constructor.registerItemDefinition(new ItemSpatialStorageCell(2));
 		this.spatialCell16 = constructor.registerItemDefinition(new ItemSpatialStorageCell(16));
@@ -167,7 +188,10 @@ public final class ApiItems implements IItems
 
 		// rv1
 		this.encodedPattern = constructor.registerItemDefinition(new ItemEncodedPattern());
+		this.encodedUltimatePattern = constructor.registerItemDefinition(new ItemEncodedUltimatePattern());
+		this.encodedTunnelPattern = constructor.registerItemDefinition(new ItemTunnelPattern());
 		this.colorApplicator = constructor.registerItemDefinition(new ToolColorApplicator());
+		this.colorizer = constructor.registerItemDefinition(new ToolColorizer());
 
 		this.paintBall = constructor.registerItemDefinition(new ItemPaintBall());
 		this.coloredPaintBall = constructor.constructColoredDefinition(this.paintBall, 0);
@@ -177,6 +201,9 @@ public final class ApiItems implements IItems
 		this.toolMeteoritePlacer = constructor.registerItemDefinition(new ToolMeteoritePlacer());
 		this.toolDebugCard = constructor.registerItemDefinition(new ToolDebugCard());
 		this.toolReplicatorCard = constructor.registerItemDefinition(new ToolReplicatorCard());
+		this.toolNetworkVisualiser = constructor.registerItemDefinition(new ToolNetworkVisualiser());
+		this.toolWirelessKit = constructor.registerItemDefinition(new ToolWirelessKit());
+		this.itemMEStackPacket = constructor.registerItemDefinition(new ItemMEStackPacket());
 	}
 
 	@Override
@@ -311,6 +338,18 @@ public final class ApiItems implements IItems
 	}
 
 	@Override
+	public IItemDefinition advancedNetworkTool()
+	{
+		return this.advancedNetworkTool;
+	}
+
+	@Override
+	public IItemDefinition priorityCard()
+	{
+		return this.priorityCard;
+	}
+
+	@Override
 	public IItemDefinition portableCell()
 	{
 		return this.portableCell;
@@ -401,6 +440,12 @@ public final class ApiItems implements IItems
 	}
 
 	@Override
+	public IItemDefinition cellUniverse()
+	{
+		return this.cellUniverse;
+	}
+
+	@Override
 	public IItemDefinition spatialCell2()
 	{
 		return this.spatialCell2;
@@ -437,9 +482,27 @@ public final class ApiItems implements IItems
 	}
 
 	@Override
+	public IItemDefinition encodedUltimatePattern()
+	{
+		return this.encodedUltimatePattern;
+	}
+
+	@Override
+	public IItemDefinition encodedTunnelPattern()
+	{
+		return this.encodedTunnelPattern;
+	}
+
+	@Override
 	public IItemDefinition colorApplicator()
 	{
 		return this.colorApplicator;
+	}
+
+	@Override
+	public IItemDefinition colorizer()
+	{
+		return this.colorizer;
 	}
 
 	@Override
@@ -452,6 +515,24 @@ public final class ApiItems implements IItems
 	public AEColoredItemDefinition coloredLumenPaintBall()
 	{
 		return this.coloredLumenPaintBall;
+	}
+
+	@Override
+	public IItemDefinition toolWirelessKit()
+	{
+		return this.toolWirelessKit;
+	}
+
+	@Override
+	public IItemDefinition toolNetworkVisualiser()
+	{
+		return this.toolNetworkVisualiser;
+	}
+
+	@Override
+	public IItemDefinition itemMEStackPacket()
+	{
+		return this.itemMEStackPacket;
 	}
 
 	public IItemDefinition paintBall()

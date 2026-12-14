@@ -77,6 +77,7 @@ dependencies {
 	compile fileTree(dir: 'lib', include: 'buildcraft-*-dev.jar')
 	compile fileTree(dir: 'lib', include: 'Industrial.Craft.2-v2.*-dev.jar')
 	compile fileTree(dir: 'lib', include: 'Mekanism-Community-Edition-1.7.10-*-API.jar')
+	compile fileTree(dir: 'lib', include: 'gtnhlib-*-dev.jar')
 	compile files(gtnhAe2DevJar)
 
 	compile name: 'CoFHCore-[1.7.10]3.1.4-329-dev'

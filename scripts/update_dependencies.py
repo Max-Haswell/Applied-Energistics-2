@@ -27,8 +27,8 @@ DEPENDENCIES = (
         "owner": "GTNewHorizons",
         "repository": "Applied-Energistics-2-Unofficial",
         "tag_prefix": "rv3-beta-",
-        # Each cap increase is verified against this branch's legacy source overlays.
-        "max_tag_number": 235,
+        # Keep the selected upstream release explicit while validating the legacy source overlays.
+        "max_tag_number": 1108,
         "artifact_asset": re.compile(r"^appliedenergistics2-(?:1\.7\.10-)?rv3-beta-\d+-GTNH-dev\.jar$"),
         "source_asset": re.compile(r"^appliedenergistics2-(?:1\.7\.10-)?rv3-beta-\d+-GTNH-sources\.jar$"),
         "additional_required_assets": {
@@ -37,14 +37,30 @@ DEPENDENCIES = (
         "cleanup_patterns": ("appliedenergistics2-rv3-beta-*.jar", "appliedenergistics2-*-rv3-beta-*.jar"),
     },
     {
-        "name": "GT5-Unofficial API (required by compatible GTNH AE2)",
+        "name": "GT5-Unofficial API (required by GTNH AE2)",
         "owner": "GTNewHorizons",
         "repository": "GT5-Unofficial",
-        "tag_prefix": "5.09.43.50",
-        "fixed_release_tag": "5.09.43.50",
-        "artifact_asset": re.compile(r"^gregtech-(?:1\.7\.10-)?5\.09\.43\.50-dev\.jar$"),
-        "source_asset": re.compile(r"^gregtech-(?:1\.7\.10-)?5\.09\.43\.50-sources\.jar$"),
+        "tag_prefix": "5.09.54.195",
+        "fixed_release_tag": "5.09.54.195",
+        "artifact_asset": re.compile(r"^gregtech-(?:1\.7\.10-)?5\.09\.54\.195-dev\.jar$"),
+        # The 5.09.54.195 source JAR is nearly 50 MB; the build only needs the dev API JAR.
+        "source_asset": None,
         "cleanup_patterns": ("gregtech-*-dev.jar", "gregtech-*-sources.jar"),
+    },
+    {
+        "name": "GTNHLib (required by GTNH AE2)",
+        "owner": "GTNewHorizons",
+        "repository": "GTNHLib",
+        "tag_prefix": "0.12.14",
+        "fixed_release_tag": "0.12.14",
+        "artifact_asset": re.compile(r"^gtnhlib-0\.12\.14-dev\.jar$"),
+        "source_asset": re.compile(r"^gtnhlib-0\.12\.14-sources\.jar$"),
+        "cleanup_patterns": (
+            "gtnhlib-*-dev.jar",
+            "gtnhlib-*-sources.jar",
+            "gtnhlib-*-api.jar",
+            "gtnhlib-*-dev-preshadow.jar",
+        ),
     },
     {
         "name": "EventHelper",
@@ -68,7 +84,8 @@ DEPENDENCIES = (
         "name": "NotEnoughItems (GTNH)",
         "owner": "GTNewHorizons",
         "repository": "NotEnoughItems",
-        "tag_prefix": None,
+        "tag_prefix": "2.9.27-GTNH",
+        "fixed_release_tag": "2.9.27-GTNH",
         "artifact_asset": re.compile(r"^NotEnoughItems-.+-dev\.jar$"),
         "source_asset": re.compile(r"^NotEnoughItems-.+-sources\.jar$"),
         "cleanup_patterns": ("NotEnoughItems-*-dev.jar", "NotEnoughItems-*-sources.jar", "NotEnoughItems-*-dev-sources.jar"),
