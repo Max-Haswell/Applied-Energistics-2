@@ -31,10 +31,12 @@ import appeng.items.misc.ItemCrystalSeed;
 import appeng.items.misc.ItemEncodedPattern;
 import appeng.items.misc.ItemPaintBall;
 import appeng.items.parts.ItemFacade;
+import appeng.items.storage.ItemAdvancedStorageCell;
 import appeng.items.storage.ItemBasicStorageCell;
 import appeng.items.storage.ItemCreativeStorageCell;
 import appeng.items.storage.ItemExtremeStorageCell;
 import appeng.items.storage.ItemSpatialStorageCell;
+import appeng.items.storage.ItemVoidStorageCell;
 import appeng.items.storage.ItemViewCell;
 import appeng.items.tools.ToolBiometricCard;
 import appeng.items.tools.ToolMemoryCard;
@@ -74,13 +76,20 @@ public final class ApiItems implements IItems
 	private final IItemDefinition portableCell;
 
 	private final IItemDefinition cellCreative;
-	private final IItemDefinition cellSingularity;
+	private final IItemDefinition cellVoid;
 	private final IItemDefinition viewCell;
 
 	private final IItemDefinition cell1k;
 	private final IItemDefinition cell4k;
 	private final IItemDefinition cell16k;
 	private final IItemDefinition cell64k;
+	private final IItemDefinition cell256k;
+	private final IItemDefinition cell1024k;
+	private final IItemDefinition cell4096k;
+	private final IItemDefinition cell16384k;
+	private final IItemDefinition cellContainer;
+	private final IItemDefinition cellQuantum;
+	private final IItemDefinition cellSingularity;
 
 	private final IItemDefinition spatialCell2;
 	private final IItemDefinition spatialCell16;
@@ -131,12 +140,21 @@ public final class ApiItems implements IItems
 		this.portableCell = constructor.registerItemDefinition(new ToolPortableCell());
 
 		this.cellCreative = constructor.registerItemDefinition(new ItemCreativeStorageCell());
+		this.cellVoid = constructor.registerItemDefinition(new ItemVoidStorageCell());
 		this.viewCell = constructor.registerItemDefinition(new ItemViewCell());
 
 		this.cell1k = constructor.registerItemDefinition(new ItemBasicStorageCell(MaterialType.Cell1kPart, 1));
 		this.cell4k = constructor.registerItemDefinition(new ItemBasicStorageCell(MaterialType.Cell4kPart, 4));
 		this.cell16k = constructor.registerItemDefinition(new ItemBasicStorageCell(MaterialType.Cell16kPart, 16));
 		this.cell64k = constructor.registerItemDefinition(new ItemBasicStorageCell(MaterialType.Cell64kPart, 64));
+		this.cell256k = constructor.registerItemDefinition(new ItemAdvancedStorageCell(MaterialType.Cell256kPart, 256));
+		this.cell1024k = constructor.registerItemDefinition(new ItemAdvancedStorageCell(MaterialType.Cell1024kPart, 1024));
+		this.cell4096k = constructor.registerItemDefinition(new ItemAdvancedStorageCell(MaterialType.Cell4096kPart, 4096));
+		this.cell16384k = constructor.registerItemDefinition(new ItemAdvancedStorageCell(MaterialType.Cell16384kPart, 16384));
+		this.cellContainer = constructor.registerItemDefinition(
+				new ItemExtremeStorageCell("Container", 65536, 1, 8, 2D));
+		this.cellQuantum = constructor.registerItemDefinition(
+				new ItemExtremeStorageCell("Quantum", Integer.MAX_VALUE / 16, 1, 8, 1000D));
 		this.cellSingularity = constructor.registerItemDefinition(
 				new ItemExtremeStorageCell("Singularity", Long.MAX_VALUE / 16, 1, 4096, 15000D));
 
@@ -305,6 +323,12 @@ public final class ApiItems implements IItems
 	}
 
 	@Override
+	public IItemDefinition cellVoid()
+	{
+		return this.cellVoid;
+	}
+
+	@Override
 	public IItemDefinition viewCell()
 	{
 		return this.viewCell;
@@ -332,6 +356,42 @@ public final class ApiItems implements IItems
 	public IItemDefinition cell64k()
 	{
 		return this.cell64k;
+	}
+
+	@Override
+	public IItemDefinition cell256k()
+	{
+		return this.cell256k;
+	}
+
+	@Override
+	public IItemDefinition cell1024k()
+	{
+		return this.cell1024k;
+	}
+
+	@Override
+	public IItemDefinition cell4096k()
+	{
+		return this.cell4096k;
+	}
+
+	@Override
+	public IItemDefinition cell16384k()
+	{
+		return this.cell16384k;
+	}
+
+	@Override
+	public IItemDefinition cellContainer()
+	{
+		return this.cellContainer;
+	}
+
+	@Override
+	public IItemDefinition cellQuantum()
+	{
+		return this.cellQuantum;
 	}
 
 	@Override
