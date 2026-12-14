@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Resolve and install the latest stable build JARs for selected dependencies."""
+"""Install the newest compatible stable dependency JARs before the Gradle build."""
 
 import hashlib
 import json
@@ -19,26 +19,89 @@ SHA256 = re.compile(r"^[0-9a-fA-F]{64}$")
 ROOT = Path(__file__).resolve().parents[1]
 LIBRARY_DIR = ROOT / "lib"
 
+# The artifact patterns deliberately include the Minecraft 1.7.10 variants where a
+# repository publishes releases for more than one Minecraft version.
 DEPENDENCIES = (
     {
         "name": "EventHelper",
         "owner": "Max-Haswell",
         "repository": "EventHelper",
         "tag_prefix": "1.7.10-",
-        "dev_asset": re.compile(r"^EventHelper-v.+-dev\.jar$"),
+        "artifact_asset": re.compile(r"^EventHelper-v.+-dev\.jar$"),
         "source_asset": None,
-        "cleanup_patterns": ("EventHelper-*-dev.jar",),
+        "cleanup_patterns": ("EventHelper-*-dev.jar", "EventHelper-*-sources.jar", "EventHelper-*-dev-sources.jar"),
     },
     {
         "name": "CodeChickenCore",
         "owner": "GTNewHorizons",
         "repository": "CodeChickenCore",
         "tag_prefix": None,
-        "dev_asset": re.compile(r"^CodeChickenCore-.+-dev\.jar$"),
+        "artifact_asset": re.compile(r"^CodeChickenCore-.+-dev\.jar$"),
         "source_asset": re.compile(r"^CodeChickenCore-.+-sources\.jar$"),
+        "cleanup_patterns": ("CodeChickenCore-*-dev.jar", "CodeChickenCore-*-sources.jar"),
+    },
+    {
+        "name": "NotEnoughItems (GTNH)",
+        "owner": "GTNewHorizons",
+        "repository": "NotEnoughItems",
+        "tag_prefix": None,
+        "artifact_asset": re.compile(r"^NotEnoughItems-.+-dev\.jar$"),
+        "source_asset": re.compile(r"^NotEnoughItems-.+-sources\.jar$"),
+        "cleanup_patterns": ("NotEnoughItems-*-dev.jar", "NotEnoughItems-*-sources.jar", "NotEnoughItems-*-dev-sources.jar"),
+    },
+    {
+        "name": "ForgeMultipart (GTNH)",
+        "owner": "GTNewHorizons",
+        "repository": "ForgeMultipart",
+        "tag_prefix": None,
+        "artifact_asset": re.compile(r"^ForgeMultipart-.+-dev\.jar$"),
+        "source_asset": re.compile(r"^ForgeMultipart-.+-sources\.jar$"),
+        "cleanup_patterns": ("ForgeMultipart-*-dev.jar", "ForgeMultipart-*-sources.jar", "ForgeMultipart-*-dev-sources.jar"),
+    },
+    {
+        "name": "Waila (GTNH)",
+        "owner": "GTNewHorizons",
+        "repository": "waila",
+        "tag_prefix": None,
+        "artifact_asset": re.compile(r"^Waila-.+-dev\.jar$"),
+        "source_asset": re.compile(r"^Waila-.+-sources\.jar$"),
+        "cleanup_patterns": ("Waila-*-dev.jar", "Waila-*-sources.jar", "Waila-*-dev-sources.jar"),
+    },
+    {
+        "name": "BuildCraft (GTNH)",
+        "owner": "GTNewHorizons",
+        "repository": "BuildCraft",
+        "tag_prefix": None,
+        "artifact_asset": re.compile(r"^buildcraft-.+-dev\.jar$"),
+        "source_asset": re.compile(r"^buildcraft-.+-sources\.jar$"),
+        "cleanup_patterns": ("buildcraft-*-dev.jar", "buildcraft-*-sources.jar", "buildcraft-*-dev-sources.jar"),
+    },
+    {
+        "name": "IndustrialCraft 2",
+        "owner": "Max-Haswell",
+        "repository": "Industrial-Craft-2",
+        "tag_prefix": "v2.",
+        "artifact_asset": re.compile(r"^Industrial\.Craft\.2-v2\..+-dev\.jar$"),
+        "source_asset": re.compile(r"^Industrial\.Craft\.2-v2\..+-sources\.jar$"),
         "cleanup_patterns": (
-            "CodeChickenCore-*-dev.jar",
-            "CodeChickenCore-*-sources.jar",
+            "Industrial.Craft.2-v*-dev.jar",
+            "Industrial.Craft.2-v*-sources.jar",
+            "industrial-craft-2-*-dev.jar",
+            "industrial-craft-2-*-dev-sources.jar",
+        ),
+    },
+    {
+        "name": "Mekanism Community Edition API (1.7.10)",
+        "owner": "Thorfusion",
+        "repository": "Mekanism-Community-Edition",
+        "tag_prefix": None,
+        "artifact_asset": re.compile(r"^Mekanism-Community-Edition-1\.7\.10-.+-API\.jar$"),
+        "source_asset": None,
+        "cleanup_patterns": (
+            "Mekanism-Community-Edition-1.7.10-*-API.jar",
+            "MekanismAPI-1.7.10-*-dev.jar",
+            "MekanismAPI-1.7.10-*-sources.jar",
+            "MekanismAPI-1.7.10-*-dev-sources.jar",
         ),
     },
 )
@@ -46,12 +109,12 @@ DEPENDENCIES = (
 
 def request(url, accept):
     headers = {"Accept": accept, "User-Agent": USER_AGENT}
-    request = urllib.request.Request(url, headers=headers)
+    http_request = urllib.request.Request(url, headers=headers)
     retryable_statuses = {408, 425, 429, 500, 502, 503, 504}
 
     for attempt in range(4):
         try:
-            return urllib.request.urlopen(request, timeout=45)
+            return urllib.request.urlopen(http_request, timeout=45)
         except urllib.error.HTTPError as error:
             if error.code not in retryable_statuses or attempt == 3:
                 raise
@@ -67,6 +130,14 @@ def request(url, accept):
     raise RuntimeError("GitHub request retry loop ended unexpectedly")
 
 
+def fetch_json(url, dependency_name):
+    try:
+        with request(url, "application/vnd.github+json") as response:
+            return json.load(response)
+    except (urllib.error.URLError, urllib.error.HTTPError, json.JSONDecodeError) as error:
+        raise RuntimeError(f"Could not query {dependency_name} releases from GitHub") from error
+
+
 def sha256_file(path):
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -75,40 +146,37 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
-def latest_release(dependency):
-    owner = dependency["owner"]
-    repository = dependency["repository"]
-    api_url = f"https://api.github.com/repos/{owner}/{repository}/releases/latest"
-    try:
-        with request(api_url, "application/vnd.github+json") as response:
-            release = json.load(response)
-    except (urllib.error.URLError, urllib.error.HTTPError, json.JSONDecodeError) as error:
-        raise RuntimeError(f"Could not query the latest {dependency['name']} release from GitHub") from error
+def release_assets(dependency, release):
+    if release.get("draft") or release.get("prerelease"):
+        return None
 
     tag = release.get("tag_name", "")
     tag_prefix = dependency["tag_prefix"]
-    if release.get("prerelease") or release.get("draft") or (tag_prefix and not tag.startswith(tag_prefix)):
-        raise RuntimeError(f"Latest {dependency['name']} release is not a supported stable release: {tag!r}")
+    if tag_prefix and not tag.startswith(tag_prefix):
+        return None
 
-    selected_assets = {}
-    for asset_kind in ("dev_asset", "source_asset"):
-        pattern = dependency[asset_kind]
-        if pattern is None:
-            continue
-        matches = [asset for asset in release.get("assets", []) if pattern.fullmatch(asset.get("name", ""))]
-        is_required = asset_kind == "dev_asset"
-        if len(matches) > 1 or (is_required and len(matches) != 1):
+    assets = release.get("assets", [])
+    artifact_pattern = dependency["artifact_asset"]
+    artifacts = [asset for asset in assets if artifact_pattern.fullmatch(asset.get("name", ""))]
+    if not artifacts:
+        return None
+    if len(artifacts) != 1:
+        raise RuntimeError(
+            f"Expected one compatible JAR for {dependency['name']} release {tag!r}, found {len(artifacts)}"
+        )
+
+    selected_assets = {"artifact": artifacts[0]}
+    source_pattern = dependency["source_asset"]
+    if source_pattern is not None:
+        sources = [asset for asset in assets if source_pattern.fullmatch(asset.get("name", ""))]
+        if len(sources) > 1:
             raise RuntimeError(
-                f"Expected one {asset_kind.replace('_', ' ')} for {dependency['name']} "
-                f"release {tag!r}, found {len(matches)}"
+                f"Expected at most one source JAR for {dependency['name']} release {tag!r}, found {len(sources)}"
             )
-        if matches:
-            selected_assets[asset_kind] = matches[0]
+        if sources:
+            selected_assets["sources"] = sources[0]
 
-    if "dev_asset" not in selected_assets:
-        raise RuntimeError(f"No development JAR found in {dependency['name']} release {tag!r}")
-
-    expected_path_prefix = f"/{owner}/{repository}/releases/download/"
+    expected_path_prefix = f"/{dependency['owner']}/{dependency['repository']}/releases/download/"
     for asset in selected_assets.values():
         parsed_url = urllib.parse.urlparse(asset.get("browser_download_url", ""))
         if (
@@ -118,7 +186,42 @@ def latest_release(dependency):
         ):
             raise RuntimeError(f"GitHub returned an unexpected URL for a {dependency['name']} release asset")
 
-    return tag, selected_assets
+    return selected_assets
+
+
+def latest_release(dependency):
+    owner = dependency["owner"]
+    repository = dependency["repository"]
+    api_root = f"https://api.github.com/repos/{owner}/{repository}/releases"
+
+    # Prefer GitHub's marked latest release when it contains the right target
+    # artifact. Mekanism CE also publishes 1.12.2, so it falls back to the newest
+    # stable release that has the requested 1.7.10 API JAR.
+    latest_url = f"{api_root}/latest"
+    try:
+        latest = fetch_json(latest_url, dependency["name"])
+    except RuntimeError as error:
+        cause = error.__cause__
+        if not isinstance(cause, urllib.error.HTTPError) or cause.code != 404:
+            raise
+        latest = None
+
+    if latest is not None:
+        assets = release_assets(dependency, latest)
+        if assets is not None:
+            return latest["tag_name"], assets
+
+    releases_url = f"{api_root}?per_page=100"
+    releases = fetch_json(releases_url, dependency["name"])
+    for release in releases:
+        assets = release_assets(dependency, release)
+        if assets is not None:
+            return release["tag_name"], assets
+
+    raise RuntimeError(
+        f"No stable {dependency['name']} release has an asset matching "
+        f"{dependency['artifact_asset'].pattern!r}"
+    )
 
 
 def expected_digest(asset):
@@ -195,7 +298,8 @@ def update_dependency(dependency):
     release_tag, assets = latest_release(dependency)
     installed_files = [install_asset(dependency["name"], asset) for asset in assets.values()]
     remove_old_assets(dependency, installed_files)
-    print(f"{dependency['name']} release selected: {release_tag}")
+    artifact_names = ", ".join(path.name for path in installed_files)
+    print(f"{dependency['name']} release selected: {release_tag} ({artifact_names})")
 
 
 def main():

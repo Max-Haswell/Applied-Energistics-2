@@ -61,17 +61,21 @@ minecraft {
 }
 
 dependencies {
-	// EventHelper is on the server variant's compile classpath only.
+	// EventHelper is only used by the server variant.
 	serverCompile fileTree(dir: 'lib', include: 'EventHelper-*-dev.jar')
-	// GTNH's CodeChickenCore bundles CodeChickenLib.
+
+	// GTNH updates these compatible 1.7.10 APIs before every build.
 	compile fileTree(dir: 'lib', include: 'CodeChickenCore-*-dev.jar')
-	compile name: 'NotEnoughItems-1.7.10-1.0.5.120-dev'
-	compile name: 'ForgeMultipart-1.7.10-1.2.0.347-dev'
-	compile name: 'Waila-1.5.10_1.7.10-dev'
-	compile name: 'CoFHCore-[1.7.10]3.1.0-323-dev'
-	compile name: 'industrialcraft-2-2.2.817-experimental-dev'
-	compile name: 'buildcraft-7.1.16-dev'
-	compile name: 'MekanismAPI-1.7.10-8.1.9.265-dev'
+	compile fileTree(dir: 'lib', include: 'NotEnoughItems-*-dev.jar')
+	compile fileTree(dir: 'lib', include: 'ForgeMultipart-*-dev.jar')
+	compile fileTree(dir: 'lib', include: 'Waila-*-dev.jar')
+	compile fileTree(dir: 'lib', include: 'buildcraft-*-dev.jar')
+	compile fileTree(dir: 'lib', include: 'Industrial.Craft.2-v2.*-dev.jar')
+	compile fileTree(dir: 'lib', include: 'Mekanism-Community-Edition-1.7.10-*-API.jar')
+
+	compile name: 'CoFHCore-[1.7.10]3.1.4-329-dev'
+
+	// These two legacy APIs have no compatible GitHub release JARs available to the updater.
 	compile name: 'DragonAPI-1.7.10-V13b-dev'
 	compile name: 'RotaryCraftAPI-1.7.1-V13a-dev'
 	compile name: archivesBaseName + '-' + version + '-dev'
