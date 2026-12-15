@@ -18,16 +18,9 @@
 
 package appeng.integration.modules.waila.part;
 
-import appeng.api.networking.IGridConnection;
-import appeng.api.networking.IGridNode;
 import appeng.api.parts.IPart;
 import appeng.core.localization.WailaText;
-import appeng.parts.networking.PartCableSmart;
-import appeng.parts.networking.PartDenseCable;
-import com.google.common.cache.Cache;
-import com.google.common.cache.CacheBuilder;
-import gnu.trove.map.TObjectByteMap;
-import gnu.trove.map.hash.TObjectByteHashMap;
+import appeng.parts.networking.IUsedChannelProvider;
 import mcp.mobius.waila.api.IWailaConfigHandler;
 import mcp.mobius.waila.api.IWailaDataAccessor;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -36,7 +29,6 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.world.World;
 
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 /**
  * Channel-information provider for WAILA
@@ -51,16 +43,7 @@ public final class ChannelWailaDataProvider extends BasePartWailaDataProvider
 	 * Channel key used for the transferred {@link NBTTagCompound}
 	 */
 	private static final String ID_USED_CHANNELS = "usedChannels";
-
-	/**
-	 * Used cache for channels if the channel was not transmitted through the server.
-	 * <p/>
-	 * This is useful, when a player just started to look at a tile and thus just requested the new information from the
-	 * server.
-	 * <p/>
-	 * The cache will be updated from the server.
-	 */
-	private final TObjectByteMap<IPart> cache = new TObjectByteHashMap<>();
+	private static final String ID_MAX_CHANNELS = "maxChannels";
 
 	/**
 	 * Adds the used and max channel to the tool tip
@@ -74,76 +57,20 @@ public final class ChannelWailaDataProvider extends BasePartWailaDataProvider
 	@Override
 	public List<String> getWailaBody(final IPart part, final List<String> currentToolTip, final IWailaDataAccessor accessor, final IWailaConfigHandler config)
 	{
-		if (part instanceof PartCableSmart || part instanceof PartDenseCable)
+		if (part instanceof IUsedChannelProvider)
 		{
 			final NBTTagCompound tag = accessor.getNBTData();
-
-			final byte usedChannels = this.getUsedChannels(part, tag, this.cache);
-			final byte maxChannels = (byte) (part instanceof PartDenseCable ? 32 : 8);
-
-			final String formattedToolTip = String.format(WailaText.Channels.getLocal(), usedChannels, maxChannels);
+			final int usedChannels = tag.getInteger(ID_USED_CHANNELS);
+			final int maxChannels = tag.getInteger(ID_MAX_CHANNELS);
+			final String formattedToolTip;
+			if (maxChannels <= 0)
+				formattedToolTip = String.format(WailaText.ChannelsUnbound.getLocal(), usedChannels);
+			else
+				formattedToolTip = String.format(WailaText.Channels.getLocal(), usedChannels, maxChannels);
 			currentToolTip.add(formattedToolTip);
 		}
 
 		return currentToolTip;
-	}
-
-	// TODO gamerforEA code start
-	private final Cache<IPart, Byte> channelsCache = CacheBuilder.newBuilder().weakKeys().expireAfterWrite(5, TimeUnit.SECONDS).build();
-	// TODO gamerforEA code end
-
-	/**
-	 * Determines the source of the channel.
-	 * <p/>
-	 * If the client received information of the channels on the server, they are used, else if the cache contains a
-	 * previous stored value, this will be used. Default value is 0.
-	 *
-	 * @param part  part to be looked at
-	 * @param tag   tag maybe containing the channel information
-	 * @param cache cache with previous knowledge
-	 * @return used channels on the cable
-	 */
-	private byte getUsedChannels(final IPart part, final NBTTagCompound tag, final TObjectByteMap<IPart> cache)
-	{
-		/* TODO gamerforEA code replace, old code:
-		final byte usedChannels;
-
-		if (tag.hasKey(ID_USED_CHANNELS))
-		{
-			usedChannels = tag.getByte(ID_USED_CHANNELS);
-			this.cache.put(part, usedChannels);
-		}
-		else if (this.cache.containsKey(part))
-			usedChannels = this.cache.get(part);
-		else
-			usedChannels = 0;
-
-		return usedChannels; */
-		if (tag.hasKey(ID_USED_CHANNELS))
-		{
-			byte nbtChannels = tag.getByte(ID_USED_CHANNELS);
-			this.channelsCache.put(part, nbtChannels);
-			return nbtChannels;
-		}
-
-		Byte cachedChannels = this.channelsCache.getIfPresent(part);
-		if (cachedChannels != null)
-			return cachedChannels;
-
-		int max = -1;
-		IGridNode node = part.getGridNode();
-		if (node != null)
-			for (IGridConnection gc : node.getConnections())
-			{
-				max = Math.max(gc.getUsedChannels(), max);
-			}
-		if (max < 0)
-			return 0;
-
-		byte channels = (byte) Math.min(max, Byte.MAX_VALUE);
-		this.channelsCache.put(part, channels);
-		return channels;
-		// TODO gamerforEA code end
 	}
 
 	/**
@@ -165,15 +92,11 @@ public final class ChannelWailaDataProvider extends BasePartWailaDataProvider
 	@Override
 	public NBTTagCompound getNBTData(final EntityPlayerMP player, final IPart part, final TileEntity te, final NBTTagCompound tag, final World world, final int x, final int y, final int z)
 	{
-		if (part instanceof PartCableSmart || part instanceof PartDenseCable)
+		if (part instanceof IUsedChannelProvider)
 		{
-			final NBTTagCompound tempTag = new NBTTagCompound();
-			part.writeToNBT(tempTag);
-			if (tempTag.hasKey(ID_USED_CHANNELS))
-			{
-				final byte usedChannels = tempTag.getByte(ID_USED_CHANNELS);
-				tag.setByte(ID_USED_CHANNELS, usedChannels);
-			}
+			final IUsedChannelProvider channelProvider = (IUsedChannelProvider) part;
+			tag.setInteger(ID_USED_CHANNELS, channelProvider.getUsedChannelsInfo());
+			tag.setInteger(ID_MAX_CHANNELS, channelProvider.getMaxChannelsInfo());
 		}
 
 		return tag;

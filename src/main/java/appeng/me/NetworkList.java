@@ -42,24 +42,28 @@ public class NetworkList implements Collection<Grid>
 	@Override
 	public Spliterator<Grid> spliterator()
 	{
+		this.iteratorCreated = true;
 		return this.networks.spliterator();
 	}
 
 	@Override
 	public Stream<Grid> stream()
 	{
+		this.iteratorCreated = true;
 		return this.networks.stream();
 	}
 
 	@Override
 	public Stream<Grid> parallelStream()
 	{
+		this.iteratorCreated = true;
 		return this.networks.parallelStream();
 	}
 
 	@Override
 	public void forEach(Consumer<? super Grid> action)
 	{
+		this.iteratorCreated = true;
 		this.networks.forEach(action);
 	}
 	// TODO gamerforEA code end

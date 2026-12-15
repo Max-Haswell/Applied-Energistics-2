@@ -136,6 +136,11 @@ public class TickHandler
 	public void shutdown()
 	{
 		this.getRepo().clear();
+		this.serverQueue.clear();
+		synchronized (this.craftingJobs)
+		{
+			this.craftingJobs.clear();
+		}
 	}
 
 	@SubscribeEvent

@@ -253,11 +253,18 @@ public class EnergyGridCache implements IEnergyGrid
 			return 0;
 		// TODO gamerforEA code end
 
+		if (this.infinite)
+		{
+			if (mode == Actionable.MODULATE)
+				this.tickDrainPerTick += amt;
+			return amt;
+		}
+
 		double extractedPower = this.extra;
 
 		if (mode == Actionable.SIMULATE)
 		{
-			extractedPower += this.simulateExtract(extractedPower, amt);
+			extractedPower = this.simulateExtract(extractedPower, amt);
 
 			if (extractedPower < amt)
 			{
@@ -279,7 +286,7 @@ public class EnergyGridCache implements IEnergyGrid
 				}
 			}
 
-			return extractedPower;
+			return Math.min(extractedPower, amt);
 		}
 		else
 		{

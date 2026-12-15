@@ -119,6 +119,7 @@ public final class EntityTinyTNTPrimed extends EntityTNTPrimed implements IEntit
 
 				this.worldObj.spawnEntityInWorld(item);
 				this.setDead();
+				return;
 			}
 
 		if (this.fuse <= 0)
