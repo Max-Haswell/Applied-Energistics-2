@@ -20,6 +20,7 @@ public final class AdaptorInventoryLargeChest extends AdaptorIInventory
 	@Override
 	public boolean isValidInventory()
 	{
-		return ModUtils.isValidTile(this.upperChest) && ModUtils.isValidTile(this.lowerChest);
+		return this.upperChest != null && this.lowerChest != null
+				&& ModUtils.isValidTile(this.upperChest) && ModUtils.isValidTile(this.lowerChest);
 	}
 }
