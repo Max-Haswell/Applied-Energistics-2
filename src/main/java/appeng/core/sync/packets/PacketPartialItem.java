@@ -28,14 +28,25 @@ import net.minecraft.entity.player.EntityPlayer;
 public class PacketPartialItem extends AppEngPacket
 {
 	private static final int MAX_PAGE_COUNT = 0xFF;
+	public static final int MAX_PAGE_SIZE = 30000;
 	private final short pageNum;
 	private final byte[] data;
 
 	// automatic.
 	public PacketPartialItem(final ByteBuf stream)
 	{
+		if (stream.readableBytes() < Short.BYTES)
+			throw new IllegalArgumentException("Partial-item packet is missing its page header");
+
 		this.pageNum = stream.readShort();
-		stream.readBytes(this.data = new byte[stream.readableBytes()]);
+		if (this.getPageCount() < 1 || this.getPage() >= this.getPageCount())
+			throw new IllegalArgumentException("Invalid partial-item page " + this.getPage() + " of " + this.getPageCount());
+
+		final int dataSize = stream.readableBytes();
+		if (dataSize > MAX_PAGE_SIZE)
+			throw new IllegalArgumentException("Partial-item page exceeds the maximum size of " + MAX_PAGE_SIZE + " bytes");
+
+		stream.readBytes(this.data = new byte[dataSize]);
 	}
 
 	// api
@@ -43,6 +54,8 @@ public class PacketPartialItem extends AppEngPacket
 	{
 		if (maxPages < 1 || maxPages > MAX_PAGE_COUNT || page < 0 || page >= maxPages)
 			throw new IllegalArgumentException("Invalid partial-item page " + page + " of " + maxPages);
+		if (buf == null || buf.length > MAX_PAGE_SIZE)
+			throw new IllegalArgumentException("Partial-item page data must be non-null and at most " + MAX_PAGE_SIZE + " bytes");
 
 		final ByteBuf data = Unpooled.buffer();
 

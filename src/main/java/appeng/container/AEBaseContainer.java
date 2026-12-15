@@ -102,6 +102,7 @@ import java.util.*;
 public abstract class AEBaseContainer extends Container
 {
 	private static final int MAX_PARTIAL_ITEM_PAGES = 0xFF;
+	private static final int MAX_PARTIAL_ITEM_BYTES = MAX_PARTIAL_ITEM_PAGES * PacketPartialItem.MAX_PAGE_SIZE;
 
 	private final InventoryPlayer invPlayer;
 	private final BaseActionSource mySrc;
@@ -276,6 +277,7 @@ public abstract class AEBaseContainer extends Container
 		final int page = packetPartialItem.getPage();
 		final int pageCount = packetPartialItem.getPageCount();
 		if (pageCount < 1 || pageCount > MAX_PARTIAL_ITEM_PAGES || page >= pageCount
+				|| packetPartialItem.getSize() > PacketPartialItem.MAX_PAGE_SIZE
 				|| page != this.dataChunks.size()
 				|| (!this.dataChunks.isEmpty() && pageCount != this.dataChunks.get(0).getPageCount()))
 		{
@@ -294,29 +296,35 @@ public abstract class AEBaseContainer extends Container
 		int total = 0;
 		for (final PacketPartialItem ppi : this.dataChunks)
 		{
-			total += ppi.getSize();
+			final int size = ppi.getSize();
+			if (size > PacketPartialItem.MAX_PAGE_SIZE || total > MAX_PARTIAL_ITEM_BYTES - size)
+			{
+				this.dataChunks.clear();
+				return;
+			}
+			total += size;
 		}
 
 		final byte[] buffer = new byte[total];
 		int cursor = 0;
 
 		for (final PacketPartialItem ppi : this.dataChunks)
-		{
 			cursor = ppi.write(buffer, cursor);
-		}
 
 		try
 		{
-			final NBTTagCompound data = CompressedStreamTools.readCompressed(new ByteArrayInputStream(buffer));
+			final NBTTagCompound data = PartialItemNbtReader.read(buffer);
 			if (data != null)
 				this.setTargetStack(IAEStack.fromNBTGeneric(data));
 		}
-		catch (final IOException e)
+		catch (final IOException | RuntimeException e)
 		{
 			AELog.debug(e);
 		}
-
-		this.dataChunks.clear();
+		finally
+		{
+			this.dataChunks.clear();
+		}
 	}
 
 	public IAEStack<?> getTargetStack()
@@ -347,7 +355,7 @@ public abstract class AEBaseContainer extends Container
 			{
 				CompressedStreamTools.writeCompressed(item, stream);
 
-				final int maxChunkSize = 30000;
+				final int maxChunkSize = PacketPartialItem.MAX_PAGE_SIZE;
 				if (stream.size() > MAX_PARTIAL_ITEM_PAGES * (long) maxChunkSize)
 				{
 					AELog.warn("Skipping target-item sync that exceeds the %d-page packet format limit", MAX_PARTIAL_ITEM_PAGES);
