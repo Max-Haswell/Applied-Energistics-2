@@ -209,6 +209,10 @@ jobs:
         needs.build.outputs.dependency_artifact_status == 'success'
       }}
     needs: build
+    # Ensure the release tag points to the exact dependency snapshot used by this build.
+    outputs:
+      release_target_sha: ${{ steps.commit_dependencies.outputs.release_target_sha }}
+      release_allowed: ${{ steps.commit_dependencies.outputs.release_allowed }}
     runs-on: ubuntu-22.04
     permissions:
       actions: read
@@ -227,13 +231,15 @@ jobs:
           path: dependency-libraries
 
       - name: Commit dependency updates
+        id: commit_dependencies
         shell: bash
         run: |
           set -euo pipefail
           git fetch origin "$GITHUB_REF_NAME"
           remote_head="$(git rev-parse FETCH_HEAD)"
           if [[ "$remote_head" != "$GITHUB_SHA" ]]; then
-            echo "::warning::Branch advanced during the build; a newer run will persist dependencies."
+            echo "::warning::Branch advanced during the build; skipping this stale release."
+            echo "release_allowed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -244,16 +250,28 @@ jobs:
           git add -A lib
           if git diff --cached --quiet; then
             echo "Dependency JARs are already up to date in the repository."
+            echo "release_target_sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+            echo "release_allowed=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
           git commit -m "Update dependency JARs from build ${GITHUB_RUN_NUMBER} [skip ci]"
+          release_target_sha="$(git rev-parse HEAD)"
+          echo "release_target_sha=$release_target_sha" >> "$GITHUB_OUTPUT"
+          echo "release_allowed=true" >> "$GITHUB_OUTPUT"
           git push origin "HEAD:refs/heads/${GITHUB_REF_NAME}"
 
   publish-release:
     name: Publish combined Client/Server GitHub Release
-    if: github.event_name == 'push' && github.ref_type == 'branch'
-    needs: build
+    if: >-
+      ${{
+        github.event_name == 'push' &&
+        github.ref_type == 'branch' &&
+        needs['persist-dependencies'].outputs.release_allowed == 'true'
+      }}
+    needs:
+      - build
+      - persist-dependencies
     runs-on: ubuntu-22.04
     permissions:
       actions: read
@@ -269,9 +287,14 @@ jobs:
       - name: Create new combined Client/Server release
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TARGET_SHA: ${{ needs['persist-dependencies'].outputs.release_target_sha }}
         shell: bash
         run: |
           set -euo pipefail
+          if [[ ! "$RELEASE_TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::No valid release target SHA was produced by the dependency persistence job"
+            exit 1
+          fi
           shopt -s nullglob
           jars=(release-assets/*.jar)
           if (( ${#jars[@]} != 2 )); then
@@ -329,7 +352,7 @@ jobs:
 
           gh release create "$release_tag" "$client_jar" "$server_jar" \
             --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
+            --target "$RELEASE_TARGET_SHA" \
             --latest \
             --title "$release_title" \
             --generate-notes \
