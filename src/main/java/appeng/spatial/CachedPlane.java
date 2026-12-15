@@ -113,10 +113,6 @@ public class CachedPlane
 
 		final IMovableRegistry mr = AEApi.instance().registries().movable();
 
-		// TODO gamerforEA code start
-		final World playerWorld = player.worldObj;
-		// TODO gamerforEA code end
-
 		for (int cx = 0; cx < this.cx_size; cx++)
 		{
 			for (int cz = 0; cz < this.cz_size; cz++)
@@ -134,7 +130,7 @@ public class CachedPlane
 					if (te.xCoord >= minX && te.xCoord <= maxX && te.yCoord >= minY && te.yCoord <= maxY && te.zCoord >= minZ && te.zCoord <= maxZ)
 					{
 						// TODO gamerforEA code start
-						if (EventHelperHooks.cantBreak(player, te.xCoord, te.yCoord, te.zCoord))
+						if (cantBreak(player, w, te.xCoord, te.yCoord, te.zCoord))
 						{
 							this.myColumns[te.xCoord - minX][te.zCoord - minZ].setSkip(te.yCoord);
 							continue;
@@ -184,10 +180,6 @@ public class CachedPlane
 			}
 		}
 
-		// TODO gamerforEA code start
-		player.worldObj = playerWorld;
-		// TODO gamerforEA code end
-
 		for (final TileEntity te : this.tiles)
 		{
 			try
@@ -233,14 +225,24 @@ public class CachedPlane
 		if (this.inBlackList(dst, x, z, src_y, dst_y))
 			return false;
 
-		player.worldObj = this.world;
-		boolean access = !EventHelperHooks.cantBreak(player, x + this.x_offset, src_y, z + this.z_offset);
+		boolean access = !cantBreak(player, this.world, x + this.x_offset, src_y, z + this.z_offset);
 		if (access)
-		{
-			player.worldObj = dst.world;
-			access = !EventHelperHooks.cantBreak(player, x + dst.x_offset, dst_y, z + dst.z_offset);
-		}
+			access = !cantBreak(player, dst.world, x + dst.x_offset, dst_y, z + dst.z_offset);
 		return access;
+	}
+
+	private static boolean cantBreak(final FakePlayer player, final World world, final int x, final int y, final int z)
+	{
+		final World previousWorld = player.worldObj;
+		player.worldObj = world;
+		try
+		{
+			return EventHelperHooks.cantBreak(player, world, x, y, z);
+		}
+		finally
+		{
+			player.worldObj = previousWorld;
+		}
 	}
 	// TODO gamerforEA code end
 
@@ -254,10 +256,6 @@ public class CachedPlane
 			AELog.info("Block Copy Scale: " + this.x_size + ", " + this.y_size + ", " + this.z_size);
 
 			long startTime = System.nanoTime();
-
-			// TODO gamerforEA code start
-			final World playerWorld = player.worldObj;
-			// TODO gamerforEA code end
 
 			for (int x = 0; x < this.x_size; x++)
 			{
@@ -287,10 +285,6 @@ public class CachedPlane
 					}
 				}
 			}
-
-			// TODO gamerforEA code start
-			player.worldObj = playerWorld;
-			// TODO gamerforEA code end
 
 			long endTime = System.nanoTime();
 			long duration = endTime - startTime;

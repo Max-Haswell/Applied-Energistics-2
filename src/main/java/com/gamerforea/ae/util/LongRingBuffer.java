@@ -6,6 +6,7 @@ public final class LongRingBuffer
 {
 	private final long[] array;
 	private int nextIndex;
+	private int sampleCount;
 
 	public LongRingBuffer(int size)
 	{
@@ -16,12 +17,15 @@ public final class LongRingBuffer
 
 	public long getAverage()
 	{
+		if (this.sampleCount == 0)
+			return 0;
+
 		long sum = 0;
 		for (long value : this.array)
 		{
 			sum += value;
 		}
-		return sum / this.array.length;
+		return sum / this.sampleCount;
 	}
 
 	public int getSize()
@@ -33,6 +37,8 @@ public final class LongRingBuffer
 	{
 		int index = this.nextIndex;
 		this.array[index] = value;
+		if (this.sampleCount < this.array.length)
+			this.sampleCount++;
 
 		int nextIndex = index + 1;
 		this.nextIndex = nextIndex == this.array.length ? 0 : nextIndex;
@@ -41,5 +47,7 @@ public final class LongRingBuffer
 	public void clear()
 	{
 		Arrays.fill(this.array, 0);
+		this.nextIndex = 0;
+		this.sampleCount = 0;
 	}
 }

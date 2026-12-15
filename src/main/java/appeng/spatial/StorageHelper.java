@@ -224,31 +224,34 @@ public class StorageHelper
 		final List<Entity> srcE = src.getEntitiesWithinAABB(Entity.class, srcBox);
 		final List<Entity> dstE = dst.getEntitiesWithinAABB(Entity.class, dstBox);
 
-		for (final Entity e : dstE)
+		try
 		{
-			// TODO gamerforEA code start
-			player.worldObj = dst;
-			if (EventHelperHooks.cantDamage(player, e))
-				continue;
-			// TODO gamerforEA code end
+			for (final Entity e : dstE)
+			{
+				// TODO gamerforEA code start
+				player.worldObj = dst;
+				if (EventHelperHooks.cantDamage(player, e))
+					continue;
+				// TODO gamerforEA code end
 
-			this.teleportEntity(e, new TelDestination(src, srcBox, e.posX, e.posY, e.posZ, -i + x, -j + y, -k + z));
+				this.teleportEntity(e, new TelDestination(src, srcBox, e.posX, e.posY, e.posZ, -i + x, -j + y, -k + z));
+			}
+
+			for (final Entity e : srcE)
+			{
+				// TODO gamerforEA code start
+				player.worldObj = src;
+				if (EventHelperHooks.cantDamage(player, e))
+					continue;
+				// TODO gamerforEA code end
+
+				this.teleportEntity(e, new TelDestination(dst, dstBox, e.posX, e.posY, e.posZ, -x + i, -y + j, -z + k));
+			}
 		}
-
-		for (final Entity e : srcE)
+		finally
 		{
-			// TODO gamerforEA code start
-			player.worldObj = src;
-			if (EventHelperHooks.cantDamage(player, e))
-				continue;
-			// TODO gamerforEA code end
-
-			this.teleportEntity(e, new TelDestination(dst, dstBox, e.posX, e.posY, e.posZ, -x + i, -y + j, -z + k));
+			player.worldObj = playerWorld;
 		}
-
-		// TODO gamerforEA code start
-		player.worldObj = playerWorld;
-		// TODO gamerforEA code end
 
 		for (final WorldCoord wc : cDst.getUpdates())
 		{
