@@ -58,6 +58,9 @@ public class StorageHelper
 	 */
 	private Entity teleportEntity(Entity entity, final TelDestination link)
 	{
+		if (entity == null || entity.isDead)
+			return entity;
+
 		final WorldServer oldWorld;
 		final WorldServer newWorld;
 		final EntityPlayerMP player;
@@ -83,10 +86,25 @@ public class StorageHelper
 			return this.teleportEntity(entity.riddenByEntity, link);
 		// Are we riding something? Dismount and tell the mount to go first.
 		Entity cart = entity.ridingEntity;
+		Entity originalCart = null;
+		double originalCartX = 0;
+		double originalCartY = 0;
+		double originalCartZ = 0;
 		if (cart != null)
 		{
+			originalCart = cart;
+			originalCartX = cart.posX;
+			originalCartY = cart.posY;
+			originalCartZ = cart.posZ;
 			entity.mountEntity(null);
-			cart = this.teleportEntity(cart, link);
+			cart = this.teleportEntity(originalCart, link);
+			if (cart == null || cart.isDead || cart.worldObj != newWorld)
+			{
+				// Keep the rider with its original mount if the mount could not be transferred.
+				if (!originalCart.isDead && originalCart.worldObj == oldWorld)
+					entity.mountEntity(originalCart);
+				return entity;
+			}
 			// We keep track of both so we can remount them on the other side.
 		}
 
@@ -101,47 +119,50 @@ public class StorageHelper
 					Achievements.SpatialIOExplorer.addToPlayer(player);
 
 				player.mcServer.getConfigurationManager().transferPlayerToDimension(player, link.dim.provider.dimensionId, new METeleporter(newWorld, link));
+				if (player.worldObj != newWorld)
+					return this.restoreRiderAfterTransferFailure(entity, cart, originalCart, oldWorld, link, originalCartX, originalCartY, originalCartZ);
 			}
 			else
 			{
-				final int entX = entity.chunkCoordX;
-				final int entZ = entity.chunkCoordZ;
+				final Entity oldEntity = entity;
+				final int entX = oldEntity.chunkCoordX;
+				final int entZ = oldEntity.chunkCoordZ;
+				final Entity newEntity = EntityList.createEntityByName(EntityList.getEntityString(oldEntity), newWorld);
+				if (newEntity == null)
+					return this.restoreRiderAfterTransferFailure(oldEntity, cart, originalCart, oldWorld, link, originalCartX, originalCartY, originalCartZ);
 
-				if (entity.addedToChunk && oldWorld.getChunkProvider().chunkExists(entX, entZ))
+				newEntity.copyDataFrom(oldEntity, true);
+				newEntity.setLocationAndAngles(link.x, link.y, link.z, oldEntity.rotationYaw, oldEntity.rotationPitch);
+				newEntity.lastTickPosX = newEntity.prevPosX = newEntity.posX;
+				newEntity.lastTickPosY = newEntity.prevPosY = newEntity.posY;
+				newEntity.lastTickPosZ = newEntity.prevPosZ = newEntity.posZ;
+
+				if (oldEntity instanceof EntityHanging && newEntity instanceof EntityHanging)
 				{
-					oldWorld.getChunkFromChunkCoords(entX, entZ).removeEntity(entity);
+					final EntityHanging hanging = (EntityHanging) newEntity;
+					hanging.field_146063_b += link.xOff;
+					hanging.field_146064_c += link.yOff;
+					hanging.field_146062_d += link.zOff;
+				}
+
+				newEntity.dimension = newWorld.provider.dimensionId;
+				newEntity.forceSpawn = true;
+
+				// Do not discard the original unless the replacement was actually accepted.
+				if (!newWorld.spawnEntityInWorld(newEntity))
+				{
+					newEntity.setDead();
+					return this.restoreRiderAfterTransferFailure(oldEntity, cart, originalCart, oldWorld, link, originalCartX, originalCartY, originalCartZ);
+				}
+
+				if (oldEntity.addedToChunk && oldWorld.getChunkProvider().chunkExists(entX, entZ))
+				{
+					oldWorld.getChunkFromChunkCoords(entX, entZ).removeEntity(oldEntity);
 					oldWorld.getChunkFromChunkCoords(entX, entZ).isModified = true;
 				}
 
-				final Entity newEntity = EntityList.createEntityByName(EntityList.getEntityString(entity), newWorld);
-				if (newEntity != null)
-				{
-					entity.lastTickPosX = entity.prevPosX = entity.posX = link.x;
-					entity.lastTickPosY = entity.prevPosY = entity.posY = link.y;
-					entity.lastTickPosZ = entity.prevPosZ = entity.posZ = link.z;
-
-					if (entity instanceof EntityHanging)
-					{
-						final EntityHanging h = (EntityHanging) entity;
-						h.field_146063_b += link.xOff;
-						h.field_146064_c += link.yOff;
-						h.field_146062_d += link.zOff;
-					}
-
-					newEntity.copyDataFrom(entity, true);
-					newEntity.dimension = newWorld.provider.dimensionId;
-					newEntity.forceSpawn = true;
-
-					entity.isDead = true;
-					entity = newEntity;
-				}
-				else
-					return null;
-
-				// myChunk.addEntity( entity );
-				// newWorld.loadedEntityList.add( entity );
-				// newWorld.onEntityAdded( entity );
-				newWorld.spawnEntityInWorld(entity);
+				oldEntity.isDead = true;
+				entity = newEntity;
 			}
 
 		entity.worldObj.updateEntityWithOptionalForce(entity, false);
@@ -155,6 +176,45 @@ public class StorageHelper
 		}
 
 		return entity;
+	}
+
+	private Entity restoreRiderAfterTransferFailure(final Entity rider, final Entity cart, final Entity originalCart,
+			final WorldServer oldWorld, final TelDestination link, final double originalCartX, final double originalCartY,
+			final double originalCartZ)
+	{
+		if (originalCart == null)
+			return rider;
+
+		if (cart != null && cart.worldObj == oldWorld && !cart.isDead)
+		{
+			rider.mountEntity(cart);
+			return rider;
+		}
+
+		if ((cart == null || cart.worldObj != oldWorld) && !originalCart.isDead && originalCart.worldObj == oldWorld)
+		{
+			rider.mountEntity(originalCart);
+			return rider;
+		}
+
+		if (cart == null || cart.isDead)
+			return rider;
+
+		// The mount moved first. If the rider could not follow, move the mount back before returning.
+		final int reverseXOffset = -link.xOff;
+		final int reverseYOffset = -link.yOff;
+		final int reverseZOffset = -link.zOff;
+		final AxisAlignedBB originalPosition = AxisAlignedBB.getBoundingBox(
+				originalCartX - 1, originalCartY - 1, originalCartZ - 1,
+				originalCartX + 1, originalCartY + 1, originalCartZ + 1);
+		final TelDestination reverseLink = new TelDestination(oldWorld, originalPosition,
+				originalCartX - reverseXOffset, originalCartY - reverseYOffset, originalCartZ - reverseZOffset,
+				reverseXOffset, reverseYOffset, reverseZOffset);
+		final Entity restoredCart = this.teleportEntity(cart, reverseLink);
+		if (restoredCart != null && restoredCart.worldObj == oldWorld && !restoredCart.isDead)
+			rider.mountEntity(restoredCart);
+
+		return rider;
 	}
 
 	private void transverseEdges(final int minX, final int minY, final int minZ, final int maxX, final int maxY, final int maxZ, final ISpatialVisitor visitor)

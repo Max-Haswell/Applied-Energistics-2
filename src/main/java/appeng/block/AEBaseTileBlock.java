@@ -200,9 +200,13 @@ public abstract class AEBaseTileBlock extends AEBaseBlock implements IAEFeature,
 
 		if (te instanceof IColorableTile)
 		{
+			final AEColor[] colors = AEColor.values();
+			if (colour < 0 || colour >= colors.length)
+				return false;
+
 			final IColorableTile ct = (IColorableTile) te;
 			final AEColor c = ct.getColor();
-			final AEColor newColor = AEColor.values()[colour];
+			final AEColor newColor = colors[colour];
 
 			if (c != newColor)
 			{

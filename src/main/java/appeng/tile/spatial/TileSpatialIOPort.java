@@ -77,7 +77,11 @@ public class TileSpatialIOPort extends AENetworkInvTile implements IWorldCallabl
 	public void readFromNBT_TileSpatialIOPort(final NBTTagCompound data)
 	{
 		if (data.hasKey("lastRedstoneState"))
-			this.lastRedstoneState = YesNo.values()[data.getInteger("lastRedstoneState")];
+		{
+			final int state = data.getInteger("lastRedstoneState");
+			final YesNo[] states = YesNo.values();
+			this.lastRedstoneState = state >= 0 && state < states.length ? states[state] : YesNo.UNDECIDED;
+		}
 
 		// TODO gamerforEA code start
 		this.fake.readFromNBT(data);
@@ -98,6 +102,8 @@ public class TileSpatialIOPort extends AENetworkInvTile implements IWorldCallabl
 		if (this.lastRedstoneState != currentState)
 		{
 			this.lastRedstoneState = currentState;
+			this.saveChanges();
+			this.markForUpdate();
 			if (this.lastRedstoneState == YesNo.YES)
 				this.triggerTransition();
 		}
@@ -139,7 +145,7 @@ public class TileSpatialIOPort extends AENetworkInvTile implements IWorldCallabl
 			{
 				final double req = spc.requiredPower();
 				final double pr = energy.extractAEPower(req, Actionable.SIMULATE, PowerMultiplier.CONFIG);
-				if (Math.abs(pr - req) < req * 0.001)
+				if (req == 0 || (req > 0 && Math.abs(pr - req) < req * 0.001))
 				{
 					final MENetworkEvent res = gi.postEvent(new MENetworkSpatialEvent(this, req));
 					if (!res.isCanceled())
@@ -193,6 +199,11 @@ public class TileSpatialIOPort extends AENetworkInvTile implements IWorldCallabl
 	@Override
 	public void onChangeInventory(final IInventory inv, final int slot, final InvOperation mc, final ItemStack removed, final ItemStack added)
 	{
+		if (mc == InvOperation.markDirty)
+		{
+			this.saveChanges();
+			this.markForUpdate();
+		}
 	}
 
 	@Override

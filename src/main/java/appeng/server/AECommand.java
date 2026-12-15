@@ -50,7 +50,7 @@ public final class AECommand extends CommandBase
 	@Override
 	public int compareTo(final Object arg0)
 	{
-		return 1;
+		return super.compareTo(arg0);
 	}
 
 	@Override

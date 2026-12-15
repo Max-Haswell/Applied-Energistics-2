@@ -2338,10 +2338,14 @@ public class Platform
 		return tagCompound;
 	}
 
-	/** Returns the result of a positive integer division rounded up. */
+	/** Returns the result of an integer division rounded up for a positive divisor. */
 	public static long ceilDiv(final long a, final long b)
 	{
-		return Math.addExact(Math.addExact(a, b), -1) / b;
+		if (b <= 0)
+			throw new IllegalArgumentException("Divisor must be positive");
+
+		final long quotient = a / b;
+		return a % b > 0 ? quotient + 1 : quotient;
 	}
 
 	public static String formatByteDouble(final double value)

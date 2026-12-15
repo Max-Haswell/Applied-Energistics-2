@@ -21,6 +21,7 @@ package appeng.items.storage;
 import appeng.api.implementations.TransitionResult;
 import appeng.api.implementations.items.ISpatialStorageCell;
 import appeng.api.util.WorldCoord;
+import appeng.core.AEConfig;
 import appeng.core.features.AEFeature;
 import appeng.core.localization.GuiText;
 import appeng.core.worlddata.WorldData;
@@ -75,10 +76,12 @@ public class ItemSpatialStorageCell extends AEBaseItem implements ISpatialStorag
 	@Override
 	public World getWorld(final ItemStack is)
 	{
-		if (is.hasTagCompound())
+		if (is.hasTagCompound() && is.getTagCompound().hasKey("StorageDim"))
 		{
-			final NBTTagCompound c = is.getTagCompound();
-			final int dim = c.getInteger("StorageDim");
+			final int dim = is.getTagCompound().getInteger("StorageDim");
+			if (!this.isStorageDimension(dim))
+				return null;
+
 			World w = DimensionManager.getWorld(dim);
 			if (w == null)
 			{
@@ -86,11 +89,18 @@ public class ItemSpatialStorageCell extends AEBaseItem implements ISpatialStorag
 				w = DimensionManager.getWorld(dim);
 			}
 
-			if (w != null)
-				if (w.provider instanceof StorageWorldProvider)
-					return w;
+			if (w != null && w.provider instanceof StorageWorldProvider)
+				return w;
 		}
 		return null;
+	}
+
+	private boolean isStorageDimension(final int dim)
+	{
+		final int storageProviderID = AEConfig.instance.storageProviderID;
+		return storageProviderID != -1
+				&& DimensionManager.isDimensionRegistered(dim)
+				&& DimensionManager.getProviderType(dim) == storageProviderID;
 	}
 
 	@Override
@@ -102,7 +112,9 @@ public class ItemSpatialStorageCell extends AEBaseItem implements ISpatialStorag
 			if (Platform.isServer())
 			{
 				final int dim = c.getInteger("StorageDim");
-				return WorldData.instance().dimensionData().getStoredSize(dim);
+				if (c.hasKey("StorageDim") && this.isStorageDimension(dim))
+					return WorldData.instance().dimensionData().getStoredSize(dim);
+				return new WorldCoord(0, 0, 0);
 			}
 			else
 				return new WorldCoord(c.getInteger("sizeX"), c.getInteger("sizeY"), c.getInteger("sizeZ"));
@@ -148,30 +160,50 @@ public class ItemSpatialStorageCell extends AEBaseItem implements ISpatialStorag
 	public TransitionResult doSpatialTransition(final FakePlayer player, final ItemStack is, final World w, final WorldCoord min, final WorldCoord max, final boolean doTransition)
 	{
 		final WorldCoord scale = this.getStoredSize(is);
-
-		final int targetX = max.x - min.x - 1;
-		final int targetY = max.y - min.y - 1;
-		final int targetZ = max.z - min.z - 1;
+		final long targetXLong = (long) max.x - min.x - 1;
+		final long targetYLong = (long) max.y - min.y - 1;
+		final long targetZLong = (long) max.z - min.z - 1;
 		final int maxSize = this.getMaxStoredDim(is);
 
+		if (targetXLong < 1 || targetYLong < 1 || targetZLong < 1
+				|| targetXLong > maxSize || targetYLong > maxSize || targetZLong > maxSize)
+			return new TransitionResult(false, 0);
+
+		final int targetX = (int) targetXLong;
+		final int targetY = (int) targetYLong;
+		final int targetZ = (int) targetZLong;
+		final boolean isUninitialized = scale.x == 0 && scale.y == 0 && scale.z == 0;
+		final boolean isSameSize = scale.x == targetX && scale.y == targetY && scale.z == targetZ;
+		if (!isUninitialized && !isSameSize)
+			return new TransitionResult(false, 0);
+
+		final boolean hasStoredDimension = is.hasTagCompound() && is.getTagCompound().hasKey("StorageDim");
+		if (hasStoredDimension && !this.isStorageDimension(is.getTagCompound().getInteger("StorageDim")))
+			return new TransitionResult(false, 0);
+
+		// The API exposes a simulation flag. Validate the requested size above, but don't load or
+		// create a dimension, swap blocks, or change the cell when only checking feasibility.
+		if (!doTransition)
+			return new TransitionResult(true, 0);
+
 		World destination = this.getWorld(is);
+		if (destination == null)
+		{
+			// Do not replace a broken/stale dimension reference with a new empty world.
+			if (hasStoredDimension)
+				return new TransitionResult(false, 0);
 
-		if (scale.x == 0 && scale.y == 0 && scale.z == 0 || scale.x == targetX && scale.y == targetY && scale.z == targetZ)
-			if (targetX <= maxSize && targetY <= maxSize && targetZ <= maxSize)
-			{
-				if (destination == null)
-					destination = this.createNewWorld(is);
+			destination = this.createNewWorld(is);
+			if (destination == null)
+				return new TransitionResult(false, 0);
+		}
 
-				final int floorBuffer = 64;
+		final int floorBuffer = 64;
+		// TODO gamerforEA add EntityPlayer parameter
+		StorageHelper.getInstance().swapRegions(player, w, destination, min.x + 1, min.y + 1, min.z + 1, 1, floorBuffer + 1, 1, targetX - 1, targetY - 1, targetZ - 1);
+		this.setStoredSize(is, targetX, targetY, targetZ);
 
-				// TODO gamerforEA add EntityPlayer parameter
-				StorageHelper.getInstance().swapRegions(player, w, destination, min.x + 1, min.y + 1, min.z + 1, 1, floorBuffer + 1, 1, targetX - 1, targetY - 1, targetZ - 1);
-				this.setStoredSize(is, targetX, targetY, targetZ);
-
-				return new TransitionResult(true, 0);
-			}
-
-		return new TransitionResult(false, 0);
+		return new TransitionResult(true, 0);
 	}
 
 	private World createNewWorld(final ItemStack is)

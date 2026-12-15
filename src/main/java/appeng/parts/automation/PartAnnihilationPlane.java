@@ -321,10 +321,12 @@ public class PartAnnihilationPlane extends PartBasicState implements IGridTickab
 		}
 		catch (final GridAccessException e1)
 		{
-			// :P
+			// Keep the entire stack as overflow if the grid disappeared before insertion.
+			// A null result means "fully stored" to handleOverflow, so returning null here
+			// would destroy the entity item.
+			this.isAccepting = false;
+			return itemToStore;
 		}
-
-		return null;
 	}
 
 	/**

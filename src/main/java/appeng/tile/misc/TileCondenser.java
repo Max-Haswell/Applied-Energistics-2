@@ -86,6 +86,7 @@ public class TileCondenser extends AEBaseInvTile implements IFluidHandler, IConf
 
 	public void addPower(final double rawPower)
 	{
+		final double oldStoredPower = this.getStoredPower();
 		this.setStoredPower(this.getStoredPower() + rawPower);
 		this.setStoredPower(Math.max(0.0, Math.min(this.getStorage(), this.getStoredPower())));
 
@@ -101,6 +102,9 @@ public class TileCondenser extends AEBaseInvTile implements IFluidHandler, IConf
 			else
 				break;
 		}
+
+		if (this.getStoredPower() != oldStoredPower)
+			this.saveChanges();
 	}
 
 	private boolean canAddOutput(final ItemStack output)
@@ -179,7 +183,7 @@ public class TileCondenser extends AEBaseInvTile implements IFluidHandler, IConf
 				this.addPower(itemstack.stackSize);
 		}
 		else
-			this.inv.setInventorySlotContents(1, itemstack);
+			this.inv.setInventorySlotContents(i, itemstack);
 	}
 
 	@Override
@@ -191,6 +195,12 @@ public class TileCondenser extends AEBaseInvTile implements IFluidHandler, IConf
 	@Override
 	public void onChangeInventory(final IInventory inv, final int slot, final InvOperation mc, final ItemStack removed, final ItemStack added)
 	{
+		if (mc == InvOperation.markDirty)
+		{
+			this.saveChanges();
+			return;
+		}
+
 		if (slot == 0)
 		{
 			final ItemStack is = inv.getStackInSlot(0);
@@ -263,6 +273,7 @@ public class TileCondenser extends AEBaseInvTile implements IFluidHandler, IConf
 	public void updateSetting(final IConfigManager manager, final Enum settingName, final Enum newValue)
 	{
 		this.addPower(0);
+		this.saveChanges();
 	}
 
 	@Override

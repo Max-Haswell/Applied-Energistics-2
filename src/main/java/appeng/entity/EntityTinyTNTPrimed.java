@@ -117,7 +117,10 @@ public final class EntityTinyTNTPrimed extends EntityTNTPrimed implements IEntit
 				item.prevPosY = this.prevPosY;
 				item.prevPosZ = this.prevPosZ;
 
-				this.worldObj.spawnEntityInWorld(item);
+				final boolean spawned = this.worldObj.spawnEntityInWorld(item);
+				if (!spawned && !item.isDead)
+					return;
+
 				this.setDead();
 				return;
 			}

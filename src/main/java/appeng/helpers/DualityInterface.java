@@ -154,6 +154,13 @@ public class DualityInterface
 	@Override
 	public void onChangeInventory(final IInventory inv, final int slot, final InvOperation mc, final ItemStack removed, final ItemStack added)
 	{
+		if (mc == InvOperation.markDirty)
+		{
+			final TileEntity tile = this.iHost.getTileEntity();
+			if (tile != null && tile.getWorldObj() != null)
+				tile.getWorldObj().markTileEntityChunkModified(tile.xCoord, tile.yCoord, tile.zCoord, tile);
+		}
+
 		if (this.isWorking)
 			return;
 

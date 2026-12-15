@@ -501,8 +501,9 @@ public class PartFormationPlane extends PartUpgradeable
 
 						if (!w.spawnEntityInWorld(result))
 						{
+							// A rejected entity is still in the ME inventory unless another handler consumed it.
+							worked = result.isDead;
 							result.setDead();
-							// TODO gamerforEA code clear (dupe fix): worked = false;
 						}
 					}
 				}

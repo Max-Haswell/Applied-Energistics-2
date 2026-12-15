@@ -292,6 +292,12 @@ public class TileDrive extends AENetworkInvTile implements IChestOrDrive, IPrior
 	@Override
 	public void onChangeInventory(final IInventory inv, final int slot, final InvOperation mc, final ItemStack removed, final ItemStack added)
 	{
+		if (mc == InvOperation.markDirty)
+		{
+			this.saveChanges();
+			return;
+		}
+
 		if (this.isCached)
 		{
 			this.isCached = false; // recalculate the storage cell.

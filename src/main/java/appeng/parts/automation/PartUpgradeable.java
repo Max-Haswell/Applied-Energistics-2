@@ -60,6 +60,9 @@ public abstract class PartUpgradeable extends PartBasicState implements IAEAppEn
 	@Override
 	public void onChangeInventory(final IInventory inv, final int slot, final InvOperation mc, final ItemStack removedStack, final ItemStack newStack)
 	{
+		if (mc == InvOperation.markDirty && this.getHost() != null)
+			this.getHost().markForSave();
+
 		if (inv == this.upgrades)
 			this.upgradesChanged();
 	}

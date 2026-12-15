@@ -80,6 +80,12 @@ public class TileChest extends AENetworkPowerTile
 	private static final int[] SIDES = { 0 };
 	private static final int[] FRONT = { 1 };
 	private static final int[] NO_SLOTS = {};
+
+	private static AEColor colorFromOrdinal(final int ordinal)
+	{
+		final AEColor[] colors = AEColor.values();
+		return ordinal >= 0 && ordinal < colors.length ? colors[ordinal] : AEColor.Transparent;
+	}
 	private final AppEngInternalInventory inv = new AppEngInternalInventory(this, 2);
 	private final BaseActionSource mySrc = new MachineSource(this);
 	private final IConfigManager config = new ConfigManager(this);
@@ -359,7 +365,8 @@ public class TileChest extends AENetworkPowerTile
 
 		this.state = data.readByte();
 		final AEColor oldPaintedColor = this.paintedColor;
-		this.paintedColor = AEColor.values()[data.readByte()];
+		this.paintedColor = colorFromOrdinal(data.readUnsignedByte());
+		this.getProxy().setColor(this.paintedColor);
 
 		final int item = data.readInt();
 
@@ -379,7 +386,10 @@ public class TileChest extends AENetworkPowerTile
 		this.config.readFromNBT(data);
 		this.priority = data.getInteger("priority");
 		if (data.hasKey("paintedColor"))
-			this.paintedColor = AEColor.values()[data.getByte("paintedColor")];
+		{
+			this.paintedColor = colorFromOrdinal(data.getByte("paintedColor"));
+			this.getProxy().setColor(this.paintedColor);
+		}
 	}
 
 	@TileEvent(TileEventType.WORLD_NBT_WRITE)
@@ -436,6 +446,12 @@ public class TileChest extends AENetworkPowerTile
 	@Override
 	public void onChangeInventory(final IInventory inv, final int slot, final InvOperation mc, final ItemStack removed, final ItemStack added)
 	{
+		if (mc == InvOperation.markDirty)
+		{
+			this.saveChanges();
+			return;
+		}
+
 		if (slot == 1)
 		{
 			this.cellMap.clear();
@@ -698,7 +714,7 @@ public class TileChest extends AENetworkPowerTile
 	@Override
 	public void updateSetting(final IConfigManager manager, final Enum settingName, final Enum newValue)
 	{
-
+		this.saveChanges();
 	}
 
 	public boolean openGui(final EntityPlayer p, final ICellHandler ch, final ItemStack cell, final int side)
@@ -747,6 +763,10 @@ public class TileChest extends AENetworkPowerTile
 			return false;
 
 		this.paintedColor = newPaintedColor;
+		this.getProxy().setColor(this.paintedColor);
+		final IGridNode node = this.getGridNode(side);
+		if (node != null)
+			node.updateState();
 		this.markDirty();
 		this.markForUpdate();
 		return true;

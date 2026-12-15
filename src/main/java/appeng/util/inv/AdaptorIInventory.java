@@ -28,6 +28,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 
 import java.util.Iterator;
+import java.util.NoSuchElementException;
 
 public class AdaptorIInventory extends InventoryAdaptor
 {
@@ -387,16 +388,14 @@ public class AdaptorIInventory extends InventoryAdaptor
 		public boolean hasNext()
 		{
 			// TODO gamerforEA add condition [2]
-			return this.x < AdaptorIInventory.this.i.getSizeInventory() && AdaptorIInventory.this.isValidInventory();
+			return AdaptorIInventory.this.isValidInventory() && this.x < AdaptorIInventory.this.i.getSizeInventory();
 		}
 
 		@Override
 		public ItemSlot next()
 		{
-			// TODO gamerforEA code start
-			if (!AdaptorIInventory.this.isValidInventory())
-				return null;
-			// TODO gamerforEA code end
+			if (!this.hasNext())
+				throw new NoSuchElementException();
 
 			final ItemStack iss = AdaptorIInventory.this.i.getStackInSlot(this.x);
 
@@ -411,7 +410,7 @@ public class AdaptorIInventory extends InventoryAdaptor
 		@Override
 		public void remove()
 		{
-			// nothing!
+			throw new UnsupportedOperationException();
 		}
 	}
 }
