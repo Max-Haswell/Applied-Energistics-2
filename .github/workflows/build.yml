@@ -334,16 +334,62 @@ jobs:
           release_tag="${client_version#rv3-beta-}"
           release_title="Applied Energistics 2 - ${release_tag}"
 
-          release_notes=$(cat <<EOF
-          ### Установка
+          release_tags="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[].tag_name')"
+          previous_release_tag="$(printf '%s\n' "$release_tags" \
+            | grep -E '^v1108-GTNH-v[0-9]+$' \
+            | sort -V \
+            | tail -n 1 || true)"
+          if [[ -z "$previous_release_tag" ]]; then
+            echo "::error::Could not find the previous v1108-GTNH release for release notes"
+            exit 1
+          fi
 
-          1. Установите Minecraft 1.7.10 и совместимый Forge (сборка использует Forge 10.13.4.1614).
-          2. На клиент поместите \`${client_name}\` в папку \`mods\`.
-          3. На сервер поместите \`${server_name}\` в папку \`mods\` вместо клиентского JAR.
-          4. Установите на сервер [EventHelper](https://github.com/Max-Haswell/EventHelper/releases). Клиентская сборка не требует EventHelper.
-          5. Удалите предыдущие версии AE2 на клиенте и сервере, если они есть.
-          EOF
-          )
+          release_notes="$(python3 - "$previous_release_tag" "$RELEASE_TARGET_SHA" "$client_name" "$server_name" <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+
+          previous_tag, target_sha, client_name, server_name = sys.argv[1:]
+          comparison = json.loads(subprocess.check_output(
+              [
+                  "gh",
+                  "api",
+                  f"repos/{os.environ['GITHUB_REPOSITORY']}/compare/{previous_tag}...{target_sha}",
+              ],
+              text=True,
+          ))
+          commits = comparison.get("commits", [])
+          if not commits:
+              raise SystemExit("::error::No commits found for the release notes comparison")
+
+          notes = [
+              "### Внесённые изменения",
+              "",
+              "| # | Описание изменения | Коммит |",
+              "|---:|---|---|",
+          ]
+          for index, commit in enumerate(commits, start=1):
+              title = commit["commit"]["message"].splitlines()[0].strip() or "Без описания"
+              title = title.replace("|", "\\|")
+              sha = commit["sha"]
+              notes.append(f"| {index} | {title} | [`{sha[:7]}`]({commit['html_url']}) |")
+
+          notes.extend([
+              "",
+              "---",
+              "",
+              "### Установка",
+              "",
+              "1. Установите Minecraft 1.7.10 и совместимый Forge (сборка использует Forge 10.13.4.1614).",
+              f"2. На клиент поместите `{client_name}` в папку `mods`.",
+              f"3. На сервер поместите `{server_name}` в папку `mods` вместо клиентского JAR.",
+              "4. Установите на сервер [EventHelper](https://github.com/Max-Haswell/EventHelper/releases). Клиентская сборка не требует EventHelper.",
+              "5. Удалите предыдущие версии AE2 на клиенте и сервере, если они есть.",
+          ])
+          print("\n".join(notes))
+          PY
+          )"
 
           if gh release view "$release_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "::error::Refusing to overwrite existing release $release_tag"
@@ -355,5 +401,4 @@ jobs:
             --target "$RELEASE_TARGET_SHA" \
             --latest \
             --title "$release_title" \
-            --generate-notes \
             --notes "$release_notes"
