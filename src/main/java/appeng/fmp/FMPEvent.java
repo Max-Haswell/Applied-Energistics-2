@@ -140,9 +140,15 @@ public class FMPEvent
 			if (this.placing.get() != null)
 				return;
 			this.placing.set(event);
-			if (place(event.entityPlayer, event.entityPlayer.worldObj))
-				event.setCanceled(true);
-			this.placing.set(null);
+			try
+			{
+				if (place(event.entityPlayer, event.entityPlayer.worldObj))
+					event.setCanceled(true);
+			}
+			finally
+			{
+				this.placing.remove();
+			}
 		}
 	}
 }

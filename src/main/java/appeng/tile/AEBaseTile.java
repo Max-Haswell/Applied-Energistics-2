@@ -569,8 +569,19 @@ public class AEBaseTile extends TileEntity implements IOrientable, ICommonTile, 
 
 	public void securityBreak()
 	{
-		this.worldObj.func_147480_a(this.xCoord, this.yCoord, this.zCoord, true);
+		final WeakReference<AEBaseTile> previous = DROP_NO_ITEMS.get();
 		this.disableDrops();
+		try
+		{
+			this.worldObj.func_147480_a(this.xCoord, this.yCoord, this.zCoord, true);
+		}
+		finally
+		{
+			if (previous == null)
+				DROP_NO_ITEMS.remove();
+			else
+				DROP_NO_ITEMS.set(previous);
+		}
 	}
 
 	public void disableDrops()

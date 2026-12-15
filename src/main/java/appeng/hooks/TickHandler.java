@@ -137,6 +137,7 @@ public class TickHandler
 	{
 		this.getRepo().clear();
 		this.serverQueue.clear();
+		this.callQueue.clear();
 		synchronized (this.craftingJobs)
 		{
 			this.craftingJobs.clear();
@@ -146,6 +147,7 @@ public class TickHandler
 	@SubscribeEvent
 	public void unloadWorld(final WorldEvent.Unload ev)
 	{
+		this.callQueue.remove(ev.world);
 		if (Platform.isServer()) // for no there is no reason to care about this on the client...
 		{
 			final LinkedList<IGridNode> toDestroy = new LinkedList<>();

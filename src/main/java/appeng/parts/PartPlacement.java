@@ -438,15 +438,19 @@ public class PartPlacement
 				return;
 
 			this.placing.set(event);
-
-			final ItemStack held = event.entityPlayer.getHeldItem();
-			if (place(held, event.x, event.y, event.z, event.face, event.entityPlayer, event.entityPlayer.worldObj, PlaceType.INTERACT_FIRST_PASS, 0))
+			try
 			{
-				event.setCanceled(true);
-				this.wasCanceled = true;
+				final ItemStack held = event.entityPlayer.getHeldItem();
+				if (place(held, event.x, event.y, event.z, event.face, event.entityPlayer, event.entityPlayer.worldObj, PlaceType.INTERACT_FIRST_PASS, 0))
+				{
+					event.setCanceled(true);
+					this.wasCanceled = true;
+				}
 			}
-
-			this.placing.set(null);
+			finally
+			{
+				this.placing.remove();
+			}
 		}
 	}
 

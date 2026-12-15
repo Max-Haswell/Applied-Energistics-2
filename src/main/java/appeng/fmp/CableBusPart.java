@@ -471,9 +471,20 @@ public class CableBusPart extends JCuboidPart implements JNormalOcclusion, IMask
 				fp.getBoxes(bch, null);
 				for (final AxisAlignedBB bb : boxes)
 				{
+					final Boolean previous = DISABLE_FACADE_OCCLUSION.get();
 					DISABLE_FACADE_OCCLUSION.set(true);
-					final boolean canAdd = this.tile().canAddPart(new NormallyOccludedPart(new Cuboid6(bb)));
-					DISABLE_FACADE_OCCLUSION.remove();
+					final boolean canAdd;
+					try
+					{
+						canAdd = this.tile().canAddPart(new NormallyOccludedPart(new Cuboid6(bb)));
+					}
+					finally
+					{
+						if (previous == null)
+							DISABLE_FACADE_OCCLUSION.remove();
+						else
+							DISABLE_FACADE_OCCLUSION.set(previous);
+					}
 					if (!canAdd)
 						return false;
 				}
@@ -555,15 +566,22 @@ public class CableBusPart extends JCuboidPart implements JNormalOcclusion, IMask
 		if (side == null || side == ForgeDirection.UNKNOWN || this.tile() == null)
 			return false;
 
+		final Boolean previous = DISABLE_FACADE_OCCLUSION.get();
 		DISABLE_FACADE_OCCLUSION.set(true);
-
-		final int ordinal = side.ordinal();
-		final Cuboid6 sideTest = SIDE_TESTS[ordinal];
-		final NormallyOccludedPart occludedPart = new NormallyOccludedPart(sideTest);
-		final boolean blocked = !this.tile().canAddPart(occludedPart);
-		DISABLE_FACADE_OCCLUSION.remove();
-
-		return blocked;
+		try
+		{
+			final int ordinal = side.ordinal();
+			final Cuboid6 sideTest = SIDE_TESTS[ordinal];
+			final NormallyOccludedPart occludedPart = new NormallyOccludedPart(sideTest);
+			return !this.tile().canAddPart(occludedPart);
+		}
+		finally
+		{
+			if (previous == null)
+				DISABLE_FACADE_OCCLUSION.remove();
+			else
+				DISABLE_FACADE_OCCLUSION.set(previous);
+		}
 	}
 
 	@Override
