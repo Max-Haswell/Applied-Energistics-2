@@ -149,6 +149,12 @@ jobs:
                   if corrupt_entry is not None:
                       raise SystemExit(f"Corrupt JAR entry {corrupt_entry} in {jar_path}")
                   entries = set(jar.namelist())
+                  recipe_resource = "assets/appliedenergistics2/recipes/materials/cards.recipe"
+                  if recipe_resource not in entries:
+                      raise SystemExit(f"Missing recipe override {recipe_resource} in {jar_path}")
+                  recipe_content = jar.read(recipe_resource).decode("utf-8")
+                  if "CardPatternRefiller" in recipe_content:
+                      raise SystemExit(f"Stale CardPatternRefiller recipe remains in {jar_path}")
                   references = [
                       name for name in entries
                       if name.endswith(".class") and b"com/gamerforea/eventhelper" in jar.read(name)
