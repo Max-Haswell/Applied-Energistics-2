@@ -1002,7 +1002,7 @@ public class DualityInterface
 	{
 		final int slot = this.craftingTracker.getSlot(link);
 
-		if (acquired != null && slot >= 0 && slot <= this.requireWork.length)
+		if (acquired != null && slot >= 0 && slot < this.requireWork.length)
 		{
 			final InventoryAdaptor adaptor = this.getAdaptor(slot);
 

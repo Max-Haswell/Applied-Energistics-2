@@ -27,6 +27,7 @@ import net.minecraft.entity.player.EntityPlayer;
 
 public class PacketPartialItem extends AppEngPacket
 {
+	private static final int MAX_PAGE_COUNT = 0xFF;
 	private final short pageNum;
 	private final byte[] data;
 
@@ -40,6 +41,8 @@ public class PacketPartialItem extends AppEngPacket
 	// api
 	public PacketPartialItem(final int page, final int maxPages, final byte[] buf)
 	{
+		if (maxPages < 1 || maxPages > MAX_PAGE_COUNT || page < 0 || page >= maxPages)
+			throw new IllegalArgumentException("Invalid partial-item page " + page + " of " + maxPages);
 
 		final ByteBuf data = Unpooled.buffer();
 
@@ -70,7 +73,7 @@ public class PacketPartialItem extends AppEngPacket
 	{
 		// TODO gamerforEA code replace, old code:
 		// return this.pageNum >> 8;
-		return this.pageNum >>> 8;
+		return (this.pageNum & 0xFFFF) >>> 8;
 		// TODO gamerforEA code end
 	}
 

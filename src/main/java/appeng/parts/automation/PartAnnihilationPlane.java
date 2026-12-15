@@ -429,21 +429,11 @@ public class PartAnnihilationPlane extends PartBasicState implements IGridTickab
 					{
 						if (modulate)
 						{
+							// Recheck restrictions immediately before charging power and breaking the block.
+							if (!this.canHandleBlock(w, x, y, z))
+								return TickRateModulation.IDLE;
+
 							energy.extractAEPower(requiredPower, Actionable.MODULATE, PowerMultiplier.CONFIG);
-
-							// TODO gamerforEA code start
-							if (EventConfig.annihilationPlaneNoBreakInv && w.getTileEntity(x, y, z) instanceof IInventory)
-								return TickRateModulation.URGENT;
-
-							Block block = w.getBlock(x, y, z);
-							int meta = w.getBlockMetadata(x, y, z);
-							if (EventConfig.annihilationPlaneBlackList.contains(block, meta))
-								return TickRateModulation.URGENT;
-
-							if (this.fake.cantBreak(x, y, z))
-								return TickRateModulation.URGENT;
-							// TODO gamerforEA code end
-
 							this.breakBlockAndStoreItems(w, x, y, z, items);
 							CommonHelper.proxy.sendToAllNearExcept(null, x, y, z, 64, w, new PacketTransitionEffect(x, y, z, this.getSide(), true));
 						}
@@ -486,13 +476,28 @@ public class PartAnnihilationPlane extends PartBasicState implements IGridTickab
 	 */
 	private boolean canHandleBlock(final WorldServer w, final int x, final int y, final int z)
 	{
+		if (!w.blockExists(x, y, z))
+			return false;
+
 		final Block block = w.getBlock(x, y, z);
 		final Material material = block.getMaterial();
 		final float hardness = block.getBlockHardness(w, x, y, z);
 		final boolean ignoreMaterials = material == Material.air || material == Material.lava || material == Material.water || material.isLiquid();
 		final boolean ignoreBlocks = block == Blocks.bedrock || block == Blocks.end_portal || block == Blocks.end_portal_frame || block == Blocks.command_block;
 
-		return !ignoreMaterials && !ignoreBlocks && !w.isAirBlock(x, y, z) && w.blockExists(x, y, z) && w.canMineBlock(Platform.getPlayer(w), x, y, z) && hardness >= 0f;
+		if (ignoreMaterials || ignoreBlocks || w.isAirBlock(x, y, z) || !(hardness >= 0f)
+				|| !w.canMineBlock(Platform.getPlayer(w), x, y, z))
+			return false;
+
+		// TODO gamerforEA code start
+		if (EventConfig.annihilationPlaneNoBreakInv && w.getTileEntity(x, y, z) instanceof IInventory)
+			return false;
+
+		if (EventConfig.annihilationPlaneBlackList.contains(block, w.getBlockMetadata(x, y, z)) || this.fake.cantBreak(x, y, z))
+			return false;
+		// TODO gamerforEA code end
+
+		return true;
 	}
 
 	protected List<ItemStack> obtainBlockDrops(final WorldServer w, final int x, final int y, final int z)

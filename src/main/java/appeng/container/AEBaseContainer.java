@@ -101,6 +101,7 @@ import java.util.*;
 
 public abstract class AEBaseContainer extends Container
 {
+	private static final int MAX_PARTIAL_ITEM_PAGES = 0xFF;
 
 	private final InventoryPlayer invPlayer;
 	private final BaseActionSource mySrc;
@@ -271,18 +272,19 @@ public abstract class AEBaseContainer extends Container
 
 	public void postPartial(final PacketPartialItem packetPartialItem)
 	{
-		/* TODO gamerforEA code replace, old code:
-		this.dataChunks.add(packetPartialItem);
-		if (packetPartialItem.getPageCount() == this.dataChunks.size())
-			this.parsePartials(); */
-		if (packetPartialItem.getPage() != this.dataChunks.size())
+		// TODO gamerforEA code start
+		final int page = packetPartialItem.getPage();
+		final int pageCount = packetPartialItem.getPageCount();
+		if (pageCount < 1 || pageCount > MAX_PARTIAL_ITEM_PAGES || page >= pageCount
+				|| page != this.dataChunks.size()
+				|| (!this.dataChunks.isEmpty() && pageCount != this.dataChunks.get(0).getPageCount()))
 		{
 			this.dataChunks.clear();
 			return;
 		}
 
 		this.dataChunks.add(packetPartialItem);
-		if (packetPartialItem.getPageCount() <= this.dataChunks.size())
+		if (page + 1 == pageCount)
 			this.parsePartials();
 		// TODO gamerforEA code end
 	}
@@ -346,8 +348,13 @@ public abstract class AEBaseContainer extends Container
 				CompressedStreamTools.writeCompressed(item, stream);
 
 				final int maxChunkSize = 30000;
-				final List<byte[]> miniPackets = new LinkedList<>();
+				if (stream.size() > MAX_PARTIAL_ITEM_PAGES * (long) maxChunkSize)
+				{
+					AELog.warn("Skipping target-item sync that exceeds the %d-page packet format limit", MAX_PARTIAL_ITEM_PAGES);
+					return;
+				}
 
+				final List<byte[]> miniPackets = new LinkedList<>();
 				final byte[] data = stream.toByteArray();
 
 				final ByteArrayInputStream bis = new ByteArrayInputStream(data, 0, stream.size());

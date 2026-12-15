@@ -142,7 +142,8 @@ public class CraftingLinkNexus
 
 	public boolean isMachine(final IGridHost machine)
 	{
-		return this.getRequest() == machine;
+		final CraftingLink request = this.getRequest();
+		return request != null && request.getRequester() == machine;
 	}
 
 	public void removeNode()

@@ -41,23 +41,26 @@ import appeng.api.storage.data.IAEStack;
 import appeng.api.storage.data.IAEStackType;
 import appeng.api.storage.data.IItemList;
 import appeng.crafting.CraftingLink;
-import appeng.crafting.v2.CraftingJobV2;
 import appeng.crafting.CraftingLinkNexus;
 import appeng.crafting.CraftingWatcher;
+import appeng.crafting.v2.CraftingJobV2;
 import appeng.me.cluster.implementations.CraftingCPUCluster;
 import appeng.me.helpers.GenericInterestManager;
 import appeng.tile.crafting.TileCraftingStorageTile;
 import appeng.tile.crafting.TileCraftingTile;
 import appeng.util.ItemSorters;
 import appeng.util.Platform;
+import com.gamerforea.ae.EventConfig;
 import com.google.common.collect.*;
 import net.minecraft.world.World;
 
 import java.util.*;
 import java.util.Map.Entry;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.ThreadFactory;
 
 public class CraftingGridCache
@@ -576,6 +579,13 @@ public class CraftingGridCache
 		if (world == null || grid == null || actionSrc == null || slotItem == null)
 			throw new IllegalArgumentException("Invalid Crafting Job Request");
 
+		if (slotItem instanceof IAEItemStack)
+		{
+			final IAEItemStack itemStack = (IAEItemStack) slotItem;
+			if (EventConfig.autoCraftBlackList.contains(itemStack.getItem(), itemStack.getItemDamage()))
+				return (Future) new BlacklistedCraftingJob(itemStack, cb).schedule();
+		}
+
 		final ICraftingJob job = new CraftingJobV2(world, grid, actionSrc, (IAEStack) slotItem, cb);
 		return job.schedule();
 	}
@@ -719,6 +729,66 @@ public class CraftingGridCache
 	public GenericInterestManager<CraftingWatcher> getInterestManager()
 	{
 		return this.interestManager;
+	}
+
+	/** Completed, non-submittable result for outputs rejected by the auto-crafting blacklist. */
+	private static final class BlacklistedCraftingJob
+			implements ICraftingJob<IAEItemStack>, Callable<ICraftingJob<IAEItemStack>>
+	{
+		private final IAEItemStack output;
+		private final ICraftingCallback callback;
+		private final FutureTask<ICraftingJob<IAEItemStack>> future;
+
+		private BlacklistedCraftingJob(final IAEItemStack output, final ICraftingCallback callback)
+		{
+			this.output = output.copy();
+			this.callback = callback;
+			this.future = new FutureTask<>(this);
+		}
+
+		@Override
+		public ICraftingJob<IAEItemStack> call()
+		{
+			if (this.callback != null)
+				this.callback.calculationComplete(this);
+			return this;
+		}
+
+		@Override
+		public boolean isSimulation()
+		{
+			return true;
+		}
+
+		@Override
+		public long getByteTotal()
+		{
+			return 0;
+		}
+
+		@Override
+		public void populatePlan(final IItemList<IAEStack<?>> plan)
+		{
+		}
+
+		@Override
+		public IAEItemStack getOutput()
+		{
+			return this.output;
+		}
+
+		@Override
+		public boolean simulateFor(final int milli)
+		{
+			return false;
+		}
+
+		@Override
+		public Future<ICraftingJob<IAEItemStack>> schedule()
+		{
+			CraftingGridCache.getCraftingPool().execute(this.future);
+			return this.future;
+		}
 	}
 
 	private static class ActiveCpuIterator implements Iterator<ICraftingCPU>

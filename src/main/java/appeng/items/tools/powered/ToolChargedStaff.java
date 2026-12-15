@@ -45,14 +45,14 @@ public class ToolChargedStaff extends AEBasePoweredItem
 	@Override
 	public boolean hitEntity(final ItemStack item, final EntityLivingBase target, final EntityLivingBase hitter)
 	{
+		// TODO gamerforEA code start
+		if (EventHelperHooks.cantDamage(hitter, target))
+			return false;
+		// TODO gamerforEA code end
+
 		if (this.getAECurrentPower(item) > 300D)
 		{
 			this.extractAEPower(item, 300D);
-
-			// TODO gamerforEA code start
-			if (EventHelperHooks.cantDamage(hitter, target))
-				return false;
-			// TODO gamerforEA code end
 
 			if (Platform.isServer())
 				for (int x = 0; x < 2; x++)
@@ -64,7 +64,10 @@ public class ToolChargedStaff extends AEBasePoweredItem
 				}
 
 			// TODO gamerforEA code replace, old code: target.attackEntityFrom(DamageSource.magic, 6F);
-			target.attackEntityFrom(EventConfig.chargedStaffFix ? DamageSource.causePlayerDamage((EntityPlayer) hitter) : DamageSource.magic, EventConfig.chargedStaffDamage);
+			final DamageSource damageSource = EventConfig.chargedStaffFix && hitter instanceof EntityPlayer
+					? DamageSource.causePlayerDamage((EntityPlayer) hitter)
+					: DamageSource.magic;
+			target.attackEntityFrom(damageSource, EventConfig.chargedStaffDamage);
 			// TODO gamerforEA code end
 
 			return true;
