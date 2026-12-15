@@ -301,7 +301,7 @@ public class TileCraftingTile extends AENetworkTile implements IAEMultiBlock, IP
 							final WorldCoord wc = places.poll();
 							places.add(wc);
 
-							if (EventConfig.autoCraftFixMode == 1)
+							if (EventConfig.autoCraftFixMode != 0)
 							{
 								final ItemStack dropStack = itemDrop.getItemStack();
 								if (dropStack != null)
@@ -327,7 +327,7 @@ public class TileCraftingTile extends AENetworkTile implements IAEMultiBlock, IP
 							final WorldCoord wc = places.poll();
 							places.add(wc);
 
-							if (EventConfig.autoCraftFixMode == 1)
+							if (EventConfig.autoCraftFixMode != 0)
 							{
 								final ItemStack packetStack = packet.getItemStack();
 								if (packetStack != null)
