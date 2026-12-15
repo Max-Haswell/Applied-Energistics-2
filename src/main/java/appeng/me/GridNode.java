@@ -290,6 +290,11 @@ public class GridNode implements IGridNode, IPathItem
 		return new ReadOnlyCollection<>(this.connections);
 	}
 
+	public boolean hasNoConnections()
+	{
+		return this.connections.isEmpty();
+	}
+
 	@Override
 	public IGridBlock getGridBlock()
 	{
