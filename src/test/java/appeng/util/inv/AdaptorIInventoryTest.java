@@ -73,6 +73,11 @@ public class AdaptorIInventoryTest
 		}
 
 		@Override
+		public void markDirty()
+		{
+		}
+
+		@Override
 		public String getInventoryName()
 		{
 			return "test";
