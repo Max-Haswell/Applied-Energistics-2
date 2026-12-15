@@ -441,14 +441,20 @@ public class DualityInterface
 	@Override
 	public boolean canInsert(final ItemStack stack)
 	{
-		final IAEItemStack out = this.destination.injectItems(AEApi.instance().storage().createItemStack(stack), Actionable.SIMULATE, null);
-		if (out == null)
-			return true;
-		return out.getStackSize() != stack.stackSize;
-		// ItemStack after = adaptor.simulateAdd( stack );
-		// if ( after == null )
-		// return true;
-		// return after.stackSize != stack.stackSize;
+		if (stack == null || stack.stackSize <= 0)
+			return false;
+
+		try
+		{
+			final IMEInventory<IAEItemStack> currentDestination = this.gridProxy.getStorage().getItemInventory();
+			final IAEItemStack out = currentDestination.injectItems(
+					AEApi.instance().storage().createItemStack(stack), Actionable.SIMULATE, null);
+			return out == null || out.getStackSize() != stack.stackSize;
+		}
+		catch (final GridAccessException ignored)
+		{
+			return false;
+		}
 	}
 
 	public IInventory getConfig()
