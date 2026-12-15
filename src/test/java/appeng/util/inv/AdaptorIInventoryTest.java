@@ -1,8 +1,11 @@
 package appeng.util.inv;
 
+import com.gamerforea.ae.EventConfig;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 
 import java.util.Iterator;
@@ -13,6 +16,21 @@ import static org.junit.Assert.fail;
 
 public class AdaptorIInventoryTest
 {
+	private boolean originalGlobalChunkDupeFix;
+
+	@Before
+	public void disableTileValidityChecks()
+	{
+		this.originalGlobalChunkDupeFix = EventConfig.globalChunkDupeFix;
+		EventConfig.globalChunkDupeFix = false;
+	}
+
+	@After
+	public void restoreTileValidityChecks()
+	{
+		EventConfig.globalChunkDupeFix = this.originalGlobalChunkDupeFix;
+	}
+
 	private Iterator<ItemSlot> emptyIterator()
 	{
 		return new AdaptorIInventory(new EmptyInventory()).iterator();

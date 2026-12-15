@@ -50,7 +50,8 @@ public class AdaptorIInventory extends InventoryAdaptor
 		this.wrapperEnabled = s instanceof IInventoryWrapper;
 
 		// TODO gamerforEA code start
-		this.tileEntity = ModUtils.safeCastToTileEntity(s instanceof WrapperInventoryRange ? ((WrapperInventoryRange) s).getRealInventory() : s);
+		Object inventory = s instanceof WrapperInventoryRange ? ((WrapperInventoryRange) s).getRealInventory() : s;
+		this.tileEntity = inventory instanceof TileEntity ? (TileEntity) inventory : null;
 		// TODO gamerforEA code end
 	}
 
