@@ -364,7 +364,12 @@ jobs:
           if not commits:
               raise SystemExit("::error::No commits found for the release notes comparison")
 
-          notes = ["### Внесённые изменения", ""]
+          notes = [
+              "### Внесённые изменения",
+              "",
+              "| # | Описание изменения | Коммит |",
+              "|---:|---|---|",
+          ]
           change_number = 0
           # Require one Russian Release-Note body line per separate change; commit
           # titles are too easy to use as summaries that combine unrelated fixes.
@@ -405,7 +410,9 @@ jobs:
                       )
                   change_number += 1
                   sha = commit["sha"]
-                  notes.append(f"{change_number}. {description} ([`{sha[:7]}`]({commit['html_url']}))")
+                  notes.append(
+                      f"| {change_number} | {description} | [`{sha[:7]}`]({commit['html_url']}) |"
+                  )
 
           notes.extend([
               "",
