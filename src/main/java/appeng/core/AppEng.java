@@ -44,11 +44,13 @@ import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.Mod.EventHandler;
 import cpw.mods.fml.common.event.*;
 import cpw.mods.fml.common.network.NetworkRegistry;
+import cpw.mods.fml.common.registry.GameRegistry;
 import net.minecraftforge.common.ForgeVersion;
 import net.minecraftforge.common.config.Configuration;
 
 import javax.annotation.Nonnull;
 import java.io.File;
+import java.util.Arrays;
 import java.util.concurrent.TimeUnit;
 
 @Mod(modid = AppEng.MOD_ID,
@@ -113,6 +115,30 @@ public final class AppEng
 	public final Registration getRegistration()
 	{
 		return this.registration;
+	}
+
+	private static void removeMissingMeteoriteExampleBlock()
+	{
+		// The bundled AE2 defaults include this example ID; ignore it if ExampleMod is absent.
+		if (GameRegistry.findBlock("examplemod", "example_block") != null)
+		{
+			return;
+		}
+
+		AEConfig.instance.meteoriteValidBlocks = withoutMeteoriteExampleBlock(AEConfig.instance.meteoriteValidBlocks);
+		AEConfig.instance.meteoriteInvalidBlocks = withoutMeteoriteExampleBlock(AEConfig.instance.meteoriteInvalidBlocks);
+	}
+
+	private static String[] withoutMeteoriteExampleBlock(final String[] blocks)
+	{
+		if (blocks == null)
+		{
+			return new String[0];
+		}
+
+		return Arrays.stream(blocks)
+				.filter(block -> !"examplemod:example_block".equals(block))
+				.toArray(String[]::new);
 	}
 
 	@EventHandler
@@ -220,6 +246,7 @@ public final class AppEng
 		FMLCommonHandler.instance().registerCrashCallable(new IntegrationCrashEnhancement());
 
 		CommonHelper.proxy.postInit();
+		removeMissingMeteoriteExampleBlock();
 		AEConfig.instance.save();
 
 		NetworkRegistry.INSTANCE.registerGuiHandler(this, GuiBridge.GUI_Handler);
