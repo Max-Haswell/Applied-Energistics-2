@@ -128,12 +128,23 @@ public final class AppEng
 		this.recipeDirectory = new File(this.configDirectory, "recipes");
 
 		final File configFile = new File(this.configDirectory, "AppliedEnergistics2.cfg");
+		final File jsonConfigFile = new File(this.configDirectory, "MeteoriteLootTable.json");
 		final File facadeFile = new File(this.configDirectory, "Facades.cfg");
 		final File versionFile = new File(this.configDirectory, "VersionChecker.cfg");
 		final File recipeFile = new File(this.configDirectory, "CustomRecipes.cfg");
 		final Configuration recipeConfiguration = new Configuration(recipeFile);
 
 		AEConfig.instance = new AEConfig(configFile);
+
+		// MeteoritePlacer is bundled from the AE2 runtime jar and depends on this config singleton.
+		AEJSONConfig meteoriteLootConfig = new AEJSONConfig().fromFile(jsonConfigFile);
+		if (meteoriteLootConfig == null)
+		{
+			AELog.error("AE2: MeteoriteLootTable.json is empty or has a null root; using default meteorite loot.");
+			meteoriteLootConfig = AEJSONConfig.createDefaultConfig();
+		}
+		AEJSONConfig.instance = meteoriteLootConfig;
+
 		FacadeConfig.instance = new FacadeConfig(facadeFile);
 		final VersionCheckerConfig versionCheckerConfig = new VersionCheckerConfig(versionFile);
 		this.customRecipeConfig = new CustomRecipeForgeConfiguration(recipeConfiguration);
