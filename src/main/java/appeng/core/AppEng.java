@@ -281,7 +281,7 @@ public final class AppEng
 	@EventHandler
 	private void serverStarted(final FMLServerStartedEvent evt)
 	{
-		if (evt.getServer().isDedicatedServer())
+		if (FMLCommonHandler.instance().getSide().isServer())
 		{
 			UpdateChecker.checkOnDedicatedServer();
 		}
