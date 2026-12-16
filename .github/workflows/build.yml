@@ -149,6 +149,16 @@ jobs:
                   if corrupt_entry is not None:
                       raise SystemExit(f"Corrupt JAR entry {corrupt_entry} in {jar_path}")
                   entries = set(jar.namelist())
+                  legacy_update_checker = [
+                      name for name in entries
+                      if name == "appeng/services/VersionChecker.class"
+                      or name.startswith("appeng/services/version/")
+                  ]
+                  if legacy_update_checker:
+                      raise SystemExit(
+                          f"Obsolete AE2 update-checker classes remain in {jar_path}: "
+                          f"{sorted(legacy_update_checker)[:5]}"
+                      )
                   recipe_resource = "assets/appliedenergistics2/recipes/materials/cards.recipe"
                   if recipe_resource not in entries:
                       raise SystemExit(f"Missing recipe override {recipe_resource} in {jar_path}")

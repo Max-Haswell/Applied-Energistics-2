@@ -104,6 +104,9 @@ jar {
 
 	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 	from zipTree(gtnhAe2RuntimeJar)
+	// The bundled upstream update checker is obsolete and is no longer referenced.
+	exclude 'appeng/services/VersionChecker.class'
+	exclude 'appeng/services/version/**'
 }
 
 task serverJar(type: Jar) {
@@ -117,6 +120,9 @@ task serverJar(type: Jar) {
 		attributes 'FMLCorePluginContainsFMLMod': 'true'
 	}
 	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+	// The bundled upstream update checker is obsolete and is no longer referenced.
+	exclude 'appeng/services/VersionChecker.class'
+	exclude 'appeng/services/version/**'
 }
 
 assemble.dependsOn serverJar
