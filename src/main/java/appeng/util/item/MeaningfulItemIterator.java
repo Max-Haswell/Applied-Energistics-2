@@ -35,6 +35,14 @@ public class MeaningfulItemIterator<T extends IAEItemStack> implements Iterator<
 	private boolean nextReady;
 	private boolean canRemove;
 
+	/**
+	 * Retained for compatibility with HashBasedItemList from the bundled AE2 runtime JAR.
+	 */
+	public MeaningfulItemIterator(final Iterator<T> iterator)
+	{
+		this(iterator, ignored -> iterator.remove());
+	}
+
 	public MeaningfulItemIterator(final Iterator<T> iterator, final Consumer<T> removeAction)
 	{
 		this.parent = Objects.requireNonNull(iterator, "iterator");
