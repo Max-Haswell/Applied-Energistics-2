@@ -347,6 +347,7 @@ jobs:
           release_notes="$(python3 - "$previous_release_tag" "$RELEASE_TARGET_SHA" "$client_name" "$server_name" <<'PY'
           import json
           import os
+          import re
           import subprocess
           import sys
 
@@ -363,17 +364,48 @@ jobs:
           if not commits:
               raise SystemExit("::error::No commits found for the release notes comparison")
 
-          notes = [
-              "### Внесённые изменения",
-              "",
-              "| # | Описание изменения | Коммит |",
-              "|---:|---|---|",
-          ]
-          for index, commit in enumerate(commits, start=1):
-              title = commit["commit"]["message"].splitlines()[0].strip() or "Без описания"
-              title = title.replace("|", "\\|")
-              sha = commit["sha"]
-              notes.append(f"| {index} | {title} | [`{sha[:7]}`]({commit['html_url']}) |")
+          notes = ["### Внесённые изменения", ""]
+          change_number = 0
+          # Require one Russian Release-Note body line per separate change; commit
+          # titles are too easy to use as summaries that combine unrelated fixes.
+          for commit in commits:
+              message_lines = commit["commit"]["message"].strip().splitlines()
+              title = message_lines[0].strip() if message_lines else "Без описания"
+              dependency_update = re.fullmatch(
+                  r"Update dependency JARs from build (\d+)(?: \[skip ci\])?",
+                  title,
+                  re.IGNORECASE,
+              )
+              if dependency_update:
+                  descriptions = [
+                      f"Обновлены JAR-зависимости из сборки {dependency_update.group(1)}."
+                  ]
+              else:
+                  descriptions = [
+                      re.sub(r"^\s*Release-Note:\s*", "", line, flags=re.IGNORECASE).strip()
+                      for line in message_lines[1:]
+                      if re.match(r"^\s*Release-Note:", line, re.IGNORECASE)
+                  ]
+                  if not descriptions:
+                      raise SystemExit(
+                          f"::error::Коммит {commit['sha'][:7]} не содержит описаний релиза. "
+                          "Добавьте в его сообщение по одной строке "
+                          "`Release-Note: <описание на русском>` для каждого отдельного изменения."
+                      )
+
+              for description in descriptions:
+                  description = description.replace("|", "\\|").strip()
+                  if not description:
+                      raise SystemExit(
+                          f"::error::Коммит {commit['sha'][:7]} содержит пустое описание Release-Note"
+                      )
+                  if not re.search(r"[А-Яа-яЁё]", description):
+                      raise SystemExit(
+                          f"::error::Описание изменений должно быть на русском: {description}"
+                      )
+                  change_number += 1
+                  sha = commit["sha"]
+                  notes.append(f"{change_number}. {description} ([`{sha[:7]}`]({commit['html_url']}))")
 
           notes.extend([
               "",
