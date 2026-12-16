@@ -33,6 +33,7 @@ import appeng.server.AECommand;
 import appeng.services.export.ExportConfig;
 import appeng.services.export.ExportProcess;
 import appeng.services.export.ForgeExportConfig;
+import appeng.services.update.UpdateChecker;
 import appeng.util.Platform;
 import com.gamerforea.ae.EventConfig;
 import com.google.common.base.Stopwatch;
@@ -187,6 +188,7 @@ public final class AppEng
 		if (Platform.isClient())
 		{
 			CommonHelper.proxy.init();
+			UpdateChecker.register();
 		}
 
 		this.registration.preInitialize(event);
@@ -274,5 +276,14 @@ public final class AppEng
 	private void serverStarting(final FMLServerStartingEvent evt)
 	{
 		evt.registerServerCommand(new AECommand(evt.getServer()));
+	}
+
+	@EventHandler
+	private void serverStarted(final FMLServerStartedEvent evt)
+	{
+		if (evt.getServer().isDedicatedServer())
+		{
+			UpdateChecker.checkOnDedicatedServer();
+		}
 	}
 }

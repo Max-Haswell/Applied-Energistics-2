@@ -132,7 +132,9 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
+          from email.parser import Parser
           from pathlib import Path
+          import re
           from zipfile import ZipFile
 
           output = Path("build/libs")
@@ -149,6 +151,28 @@ jobs:
                   if corrupt_entry is not None:
                       raise SystemExit(f"Corrupt JAR entry {corrupt_entry} in {jar_path}")
                   entries = set(jar.namelist())
+                  version_match = re.fullmatch(
+                      r"Applied\.Energistics\.2-(rv3-beta-v1108-GTNH-v[0-9]+)-(?:client|server)\.jar",
+                      jar_path.name,
+                  )
+                  if not version_match:
+                      raise SystemExit(f"Unexpected release JAR filename: {jar_path.name}")
+                  manifest_name = "META-INF/MANIFEST.MF"
+                  if manifest_name not in entries:
+                      raise SystemExit(f"Missing JAR manifest in {jar_path}")
+                  manifest = Parser().parsestr(jar.read(manifest_name).decode("utf-8"))
+                  implementation_version = manifest.get("Implementation-Version")
+                  if implementation_version != version_match.group(1):
+                      raise SystemExit(
+                          f"Incorrect Implementation-Version in {jar_path}: "
+                          f"expected {version_match.group(1)}, got {implementation_version}"
+                      )
+                  if "appeng/services/update/UpdateChecker.class" not in entries:
+                      raise SystemExit(f"Missing new AE2 update checker in {jar_path}")
+                  if jar_path.name.endswith("-client.jar") and (
+                      "appeng/services/update/ClientUpdateNotifier.class" not in entries
+                  ):
+                      raise SystemExit(f"Missing client update notifications in {jar_path}")
                   legacy_update_checker = [
                       name for name in entries
                       if name == "appeng/services/VersionChecker.class"
