@@ -417,7 +417,7 @@ jobs:
                   re.IGNORECASE,
               )
               release_notes_maintenance = re.fullmatch(
-                  r"Exclude dependency refreshes from release notes(?: \[skip ci\])?",
+                  r"(?:Exclude dependency refreshes from release notes|Renumber historical releases)(?: \[skip ci\])?",
                   title,
                   re.IGNORECASE,
               )

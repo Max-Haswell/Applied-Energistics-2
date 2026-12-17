@@ -1,0 +1,37 @@
+name: Renumber historical releases
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Apply the one-time v10-v26 to v1-v17 release migration
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ae2-historical-release-renumbering
+  cancel-in-progress: false
+
+jobs:
+  renumber:
+    name: Renumber published releases and JAR assets
+    if: inputs.confirm == true
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out the selected branch
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+
+      - name: Renumber historical releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/renumber_releases.py --apply
