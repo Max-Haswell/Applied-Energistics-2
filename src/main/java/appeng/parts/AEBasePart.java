@@ -59,6 +59,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.IIcon;
 import net.minecraft.util.Vec3;
+import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.Constants.NBT;
 import net.minecraftforge.common.util.ForgeDirection;
@@ -71,13 +72,13 @@ import java.util.Random;
 
 public abstract class AEBasePart implements IPart, IGridProxyable, IActionHost, IUpgradeableHost, ICustomNameObject
 {
-
-	private final AENetworkProxy proxy;
-	private final ItemStack is;
-	private ISimplifiedBundle renderCache = null;
-	private TileEntity tile = null;
-	private IPartHost host = null;
-	private ForgeDirection side = null;
+	// Keep these fields compatible with bundled runtime subclasses that access them directly.
+	protected final AENetworkProxy proxy;
+	protected ItemStack is;
+	protected final ThreadLocal<ISimplifiedBundle> renderCache = new ThreadLocal<>();
+	protected TileEntity tile = null;
+	protected IPartHost host = null;
+	protected ForgeDirection side = null;
 
 	public AEBasePart(final ItemStack is)
 	{
@@ -609,11 +610,43 @@ public abstract class AEBasePart implements IPart, IGridProxyable, IActionHost, 
 
 	public ISimplifiedBundle getRenderCache()
 	{
-		return this.renderCache;
+		return this.renderCache.get();
 	}
 
 	public void setRenderCache(final ISimplifiedBundle renderCache)
 	{
-		this.renderCache = renderCache;
+		this.renderCache.set(renderCache);
+	}
+
+	/**
+	 * Advanced method. Take care to properly update any grid related state and update the host after changing the part
+	 * item.
+	 */
+	protected void setItemStack(final ItemStack partItem)
+	{
+		if (partItem != this.is)
+		{
+			this.is = Preconditions.checkNotNull(partItem);
+			this.getProxy().setVisualRepresentation(partItem);
+		}
+	}
+
+	protected IBlockAccess getRenderWorld(final IPartRenderHelper renderHelper)
+	{
+		final IBlockAccess world = renderHelper.getBlockAccess();
+		return world != null ? world : this.getHostWorld();
+	}
+
+	protected IBlockAccess getRenderWorld(final IPartCollisionHelper collisionHelper)
+	{
+		final IBlockAccess world = collisionHelper.getBlockAccess();
+		return world != null ? world : this.getHostWorld();
+	}
+
+	private IBlockAccess getHostWorld()
+	{
+		final IPartHost partHost = this.getHost();
+		final TileEntity hostTile = partHost != null ? partHost.getTile() : this.getTile();
+		return hostTile != null ? hostTile.getWorldObj() : null;
 	}
 }
