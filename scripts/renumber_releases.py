@@ -408,7 +408,12 @@ def ensure_tag(tag: str, target_sha: str) -> None:
     print(f"Created tag {tag} at {target_sha[:12]}")
 
 
-def finalize_release(release: dict[str, Any], old_number: int, new_number: int) -> None:
+def finalize_release(
+    release: dict[str, Any],
+    old_number: int,
+    new_number: int,
+    ordered_releases: list[dict[str, Any]],
+) -> None:
     current_release = get_release(release["id"])
     old_release_tag = old_tag(old_number)
     new_release_tag = new_tag(old_number)
@@ -463,12 +468,22 @@ def finalize_release(release: dict[str, Any], old_number: int, new_number: int) 
     refs = get_ref_map()
     old_ref_sha = refs.get(old_release_tag)
     if old_ref_sha:
-        if old_ref_sha != current_target_sha:
-            raise RuntimeError(
-                f"Refusing to delete {old_release_tag}: it points to {old_ref_sha}, "
-                f"not {current_target_sha}"
-            )
-        api_delete_if_present(f"repos/{REPOSITORY}/git/refs/tags/{old_release_tag}")
+        # Names v10-v17 are reused by the new sequence. Once migration is complete,
+        # those refs must point at old releases v19-v26, not at the original v10-v17
+        # commits, so a resumed run must not mistake them for stale refs to delete.
+        reused_old_number = old_number + RELEASE_OFFSET
+        if reused_old_number <= LAST_OLD_RELEASE:
+            reused_release = get_release(ordered_releases[reused_old_number - FIRST_OLD_RELEASE]["id"])
+            reused_sha = refs.get(reused_release["tag_name"])
+            if old_ref_sha != current_target_sha and old_ref_sha == reused_sha:
+                old_ref_sha = None
+        if old_ref_sha:
+            if old_ref_sha != current_target_sha:
+                raise RuntimeError(
+                    f"Refusing to delete {old_release_tag}: it points to {old_ref_sha}, "
+                    f"not {current_target_sha}"
+                )
+            api_delete_if_present(f"repos/{REPOSITORY}/git/refs/tags/{old_release_tag}")
 
     print(f"Renamed {old_release_tag} -> {new_release_tag}")
 
@@ -549,7 +564,7 @@ def main() -> int:
         # Process in ascending release order. Old tags v10-v17 must be moved out
         # of the way before they can be reused for the new releases v10-v17.
         for release, old_number, new_number in mapping_for(releases):
-            finalize_release(release, old_number, new_number)
+            finalize_release(release, old_number, new_number, releases)
 
     verify_finished(releases)
     return 0
