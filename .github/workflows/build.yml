@@ -57,6 +57,7 @@ jobs:
           set -euo pipefail
           if [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF_TYPE" == "branch" ]]; then
             release_tags="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[].tag_name')"
+            # Keep numbering monotonic; the version is the highest tag number, not the count of retained releases.
             latest_release_number="$(printf '%s\n' "$release_tags" \
               | grep -E '^v1108-GTNH-v[0-9]+$' \
               | grep -oE '[0-9]+$' \
@@ -415,22 +416,26 @@ jobs:
                   title,
                   re.IGNORECASE,
               )
-              if dependency_update:
-                  descriptions = [
-                      f"Обновлены JAR-зависимости из сборки {dependency_update.group(1)}."
-                  ]
-              else:
-                  descriptions = [
-                      re.sub(r"^\s*Release-Note:\s*", "", line, flags=re.IGNORECASE).strip()
-                      for line in message_lines[1:]
-                      if re.match(r"^\s*Release-Note:", line, re.IGNORECASE)
-                  ]
-                  if not descriptions:
-                      raise SystemExit(
-                          f"::error::Коммит {commit['sha'][:7]} не содержит описаний релиза. "
-                          "Добавьте в его сообщение по одной строке "
-                          "`Release-Note: <описание на русском>` для каждого отдельного изменения."
-                      )
+              release_notes_maintenance = re.fullmatch(
+                  r"Exclude dependency refreshes from release notes(?: \[skip ci\])?",
+                  title,
+                  re.IGNORECASE,
+              )
+              if dependency_update or release_notes_maintenance:
+                  # CI refreshes dependency inputs, but they are not user-facing release changes.
+                  continue
+
+              descriptions = [
+                  re.sub(r"^\s*Release-Note:\s*", "", line, flags=re.IGNORECASE).strip()
+                  for line in message_lines[1:]
+                  if re.match(r"^\s*Release-Note:", line, re.IGNORECASE)
+              ]
+              if not descriptions:
+                  raise SystemExit(
+                      f"::error::Коммит {commit['sha'][:7]} не содержит описаний релиза. "
+                      "Добавьте в его сообщение по одной строке "
+                      "`Release-Note: <описание на русском>` для каждого отдельного изменения."
+                  )
 
               for description in descriptions:
                   description = description.replace("|", "\\|").strip()
@@ -447,6 +452,9 @@ jobs:
                   notes.append(
                       f"| {change_number} | {description} | [`{sha[:7]}`]({commit['html_url']}) |"
                   )
+
+          if change_number == 0:
+              raise SystemExit("::error::No user-facing release notes were found after filtering CI-only commits")
 
           notes.extend([
               "",
