@@ -47,6 +47,7 @@ import appeng.core.AppEng;
 import appeng.core.features.AEFeature;
 import appeng.core.stats.Stats;
 import appeng.core.sync.GuiBridge;
+import appeng.core.sync.GuiBridgeId;
 import appeng.core.sync.GuiHostType;
 import appeng.hooks.TickHandler;
 import appeng.integration.EventHelperHooks;
@@ -330,56 +331,7 @@ public class Platform
 			@Nonnull final EntityPlayer p,
 			@Nullable final TileEntity tile, @Nullable final ForgeDirection side, @Nonnull final GuiBridge type)
 	{
-		if (isClient())
-			return;
-
-		int x = (int) p.posX;
-		int y = (int) p.posY;
-		int z = (int) p.posZ;
-		if (tile != null)
-		{
-			x = tile.xCoord;
-			y = tile.yCoord;
-			z = tile.zCoord;
-		}
-
-		// TODO gamerforEA code start
-		boolean disableEvents = false;
-		if (p.openContainer != null && p.openContainer != p.inventoryContainer)
-		{
-			if (type != GuiBridge.GUI_PRIORITY && type != GuiBridge.GUI_CRAFTING_CONFIRM)
-				p.closeScreen();
-			else
-				disableEvents = true;
-		}
-
-		boolean prevHasPermissionsBypass = hasPermissionsBypass;
-		if (disableEvents)
-			hasPermissionsBypass = true;
-		// TODO gamerforEA code end
-
-		boolean canOpenGui;
-		try
-		{
-			canOpenGui = type.getType().isItem() && tile == null || type.hasPermissions(tile, x, y, z, side, p);
-		}
-		finally
-		{
-			// TODO gamerforEA code start
-			if (disableEvents)
-				hasPermissionsBypass = prevHasPermissionsBypass;
-			// TODO gamerforEA code end
-		}
-
-		if (canOpenGui)
-		{
-			if (tile == null && type.getType() == GuiHostType.ITEM)
-				p.openGui(AppEng.instance(), type.ordinal() << 4, p.getEntityWorld(), p.inventory.currentItem, 0, 0);
-			else if (tile == null || type.getType() == GuiHostType.ITEM)
-				p.openGui(AppEng.instance(), type.ordinal() << 4 | 1 << 3, p.getEntityWorld(), x, y, z);
-			else
-				p.openGui(AppEng.instance(), type.ordinal() << 4 | side.ordinal(), tile.getWorldObj(), x, y, z);
-		}
+		openGUI(p, tile, side, type, Integer.MIN_VALUE);
 	}
 
 	/** Opens an item GUI for a specific player inventory slot. */
@@ -432,13 +384,13 @@ public class Platform
 		{
 			if (tile == null && type.getType() != GuiHostType.WORLD)
 			{
-				p.openGui(AppEng.instance(), type.ordinal() << 5 | (1 << 4), p.getEntityWorld(),
+				p.openGui(AppEng.instance(), GuiBridgeId.encode(type.ordinal(), 1 << 4), p.getEntityWorld(),
 						itemGuiSlotOffset + slotIndex, Integer.MIN_VALUE, 0);
 			}
 			else if (tile == null || type.getType() == GuiHostType.ITEM)
-				p.openGui(AppEng.instance(), type.ordinal() << 5 | (1 << 3), p.getEntityWorld(), x, y, z);
+				p.openGui(AppEng.instance(), GuiBridgeId.encode(type.ordinal(), 1 << 3), p.getEntityWorld(), x, y, z);
 			else
-				p.openGui(AppEng.instance(), type.ordinal() << 5 | side.ordinal(), tile.getWorldObj(), x, y, z);
+				p.openGui(AppEng.instance(), GuiBridgeId.encode(type.ordinal(), side.ordinal()), tile.getWorldObj(), x, y, z);
 		}
 	}
 
