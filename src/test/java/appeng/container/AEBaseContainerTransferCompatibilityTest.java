@@ -47,12 +47,12 @@ public class AEBaseContainerTransferCompatibilityTest {
                 new Class<?>[] { IPartHost.class },
                 (proxy, method, args) -> method.getName().equals("getPart") && args[0] == side ? installedPart : null);
 
-        assertTrue(AEBaseContainer.isPartInstalled(installedPart, host, side));
-        assertFalse(AEBaseContainer.isPartInstalled(stalePart, host, side));
-        assertFalse(AEBaseContainer.isPartInstalled(installedPart, null, side));
-        assertFalse(AEBaseContainer.isPartInstalled(installedPart, host, null));
-        assertFalse(AEBaseContainer.isPartContainerCurrent(true, true, false));
-        assertTrue(AEBaseContainer.isPartContainerCurrent(false, false, false));
+        assertTrue(PartContainerValidity.isPartInstalled(installedPart, host, side));
+        assertFalse(PartContainerValidity.isPartInstalled(stalePart, host, side));
+        assertFalse(PartContainerValidity.isPartInstalled(installedPart, null, side));
+        assertFalse(PartContainerValidity.isPartInstalled(installedPart, host, null));
+        assertFalse(PartContainerValidity.isCurrent(true, true, false));
+        assertTrue(PartContainerValidity.isCurrent(false, false, false));
     }
 
     private static <T> T proxy(final Class<T> type) {

@@ -32,7 +32,6 @@ import appeng.api.networking.security.IActionHost;
 import appeng.api.networking.security.ISecurityGrid;
 import appeng.api.networking.security.PlayerSource;
 import appeng.api.parts.IPart;
-import appeng.api.parts.IPartHost;
 import appeng.api.parts.IStorageBus;
 import appeng.api.storage.ICellContainer;
 import appeng.api.storage.IMEInventoryHandler;
@@ -94,7 +93,6 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.CompressedStreamTools;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
-import net.minecraftforge.common.util.ForgeDirection;
 
 import io.netty.buffer.ByteBuf;
 import it.unimi.dsi.fastutil.Pair;
@@ -157,7 +155,7 @@ public abstract class AEBaseContainer extends Container
 			return true;
 
 		final boolean sameHostTile = this.partTile == null || this.partTile == this.getCurrentPartTile();
-		return isPartContainerCurrent(true, sameHostTile, this.isPartStillInstalled());
+		return PartContainerValidity.isCurrent(true, sameHostTile, this.isPartStillInstalled());
 	}
 
 	private boolean isPartStillInstalled()
@@ -166,18 +164,7 @@ public abstract class AEBaseContainer extends Container
 			return true;
 
 		final AEBasePart part = (AEBasePart) this.part;
-		return isPartInstalled(part, part.getHost(), part.getSide());
-	}
-
-	static boolean isPartInstalled(final IPart part, final IPartHost host, final ForgeDirection side)
-	{
-		return part != null && host != null && side != null && host.getPart(side) == part;
-	}
-
-	static boolean isPartContainerCurrent(final boolean enforceSingleGui, final boolean sameHostTile,
-				final boolean samePartInstalled)
-	{
-		return !enforceSingleGui || sameHostTile && samePartInstalled;
+		return PartContainerValidity.isPartInstalled(part, part.getHost(), part.getSide());
 	}
 
 	protected boolean useGuiOnePlayer()
