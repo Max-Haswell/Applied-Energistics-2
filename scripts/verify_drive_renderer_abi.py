@@ -162,7 +162,15 @@ def main():
     args = parser.parse_args()
 
     for jar_path in args.jars:
-        verify_jar(jar_path)
+        try:
+            verify_jar(jar_path)
+        except SystemExit as error:
+            print(f"::error title=Packaged AE2 ABI::{error}", flush=True)
+            raise
+        except Exception as error:
+            detail = f"{jar_path}: {type(error).__name__}: {error}"
+            print(f"::error title=Packaged AE2 ABI::{detail}", flush=True)
+            raise SystemExit(1) from error
 
 
 if __name__ == "__main__":
