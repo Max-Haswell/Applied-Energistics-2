@@ -48,6 +48,9 @@ import appeng.client.me.SlotME;
 import appeng.container.guisync.DataSynchronization;
 import appeng.container.guisync.GuiSync;
 import appeng.container.guisync.SyncData;
+import appeng.container.sync.SyncEndpoint;
+import appeng.container.sync.SyncManager;
+import appeng.container.sync.SyncRegistrar;
 import appeng.container.slot.*;
 import appeng.core.AEConfig;
 import appeng.core.AELog;
@@ -113,6 +116,7 @@ public abstract class AEBaseContainer extends Container
 	private final List<PacketPartialItem> dataChunks = new LinkedList<>();
 	private final HashMap<Integer, SyncData> syncData = new HashMap<>();
 	private DataSynchronization dataSync;
+	private final SyncManager syncManager = new SyncManager(this);
 	private boolean needsFullVirtualSlotSync = true;
 	private boolean isContainerValid = true;
 	private String customName;
@@ -243,6 +247,25 @@ public abstract class AEBaseContainer extends Container
 			final Pair<Object, Object> values = entry.getValue();
 			this.onUpdate(entry.getKey(), values.left(), values.right());
 		}
+	}
+
+	public final SyncManager getSyncManager()
+	{
+		return this.syncManager;
+	}
+
+	/**
+	 * Returns the root registrar for explicitly synchronized container values.
+	 * Handlers must be registered before synchronization starts.
+	 */
+	protected final SyncRegistrar syncRegistrar()
+	{
+		return this.syncManager.root();
+	}
+
+	public final void receiveSyncData(final SyncEndpoint remoteEndpoint, final ByteBuf data)
+	{
+		this.syncManager.readIncoming(remoteEndpoint, data);
 	}
 
 	public AEBaseContainer(final InventoryPlayer ip, final Object anchor)
@@ -536,6 +559,8 @@ public abstract class AEBaseContainer extends Container
 			if (this.dataSync.hasChanges() && this.invPlayer.player instanceof EntityPlayerMP)
 				NetworkHandler.instance.sendTo(new PacketGuiDataSync(this.dataSync::writeChanges),
 						(EntityPlayerMP) this.invPlayer.player);
+
+			this.syncManager.flushSync();
 
 			for (final Object crafter : this.crafters)
 			{

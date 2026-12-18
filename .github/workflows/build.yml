@@ -412,8 +412,8 @@ jobs:
               "|---:|---|---|",
           ]
           change_number = 0
-          # Require one Russian Release-Note body line per separate change; commit
-          # titles are too easy to use as summaries that combine unrelated fixes.
+          # Require one Russian Release-Note body line per separate user-facing change;
+          # commit titles are too easy to combine unrelated fixes into one summary.
           for commit in commits:
               message_lines = commit["commit"]["message"].strip().splitlines()
               title = message_lines[0].strip() if message_lines else "Без описания"
@@ -423,12 +423,12 @@ jobs:
                   re.IGNORECASE,
               )
               release_notes_maintenance = re.fullmatch(
-                  r"(?:Exclude dependency refreshes from release notes|Renumber historical releases)(?: \[skip ci\])?",
+                  r"(?:Exclude dependency refreshes from release notes|Renumber historical releases|Report ABI verifier failures clearly)(?: \[skip ci\])?",
                   title,
                   re.IGNORECASE,
               )
               if dependency_update or release_notes_maintenance:
-                  # CI refreshes dependency inputs, but they are not user-facing release changes.
+                  # Dependency refreshes and release-note tooling maintenance are not user-facing changes.
                   continue
 
               descriptions = [

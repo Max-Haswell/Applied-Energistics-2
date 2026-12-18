@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check packaged drive-renderer and container-sync ABI links in AE2 release JARs."""
+"""Check drive-renderer, container-sync, and world-unload ABI links in release JARs."""
 
 import argparse
 import struct
@@ -13,6 +13,13 @@ BASE_CONTAINER_OWNER = "appeng/container/AEBaseContainer"
 DRIVE_CONTAINER_CLASS = "appeng/container/implementations/ContainerDrive.class"
 DRIVE_CONTAINER_OWNER = "appeng/container/implementations/ContainerDrive"
 SYNC_REGISTRAR_DESCRIPTOR = "()Lappeng/container/sync/SyncRegistrar;"
+SYNC_MANAGER_DESCRIPTOR = "()Lappeng/container/sync/SyncManager;"
+RECEIVE_SYNC_DESCRIPTOR = "(Lappeng/container/sync/SyncEndpoint;Lio/netty/buffer/ByteBuf;)V"
+SYNC_MANAGER_OWNER = "appeng/container/sync/SyncManager"
+GUI_CLASS = "appeng/client/gui/AEBaseGui.class"
+CONTAINER_SYNC_PACKET_CLASS = "appeng/core/sync/packets/PacketContainerSync.class"
+WORLD_UNLOAD_HANDLER_CLASS = "com/gamerforea/ae/ModUtils$WorldUnloadHandler.class"
+WORLD_UNLOAD_HANDLER_DESCRIPTOR = "(Lnet/minecraftforge/event/world/WorldEvent$Unload;)V"
 REQUIRED_METHODS = {
     ("getColor", "()Lappeng/api/util/AEColor;"),
 }
@@ -79,7 +86,8 @@ def parse_class(data):
             raise ValueError(f"constant-pool entry {constant_index} is not a class")
         return utf8(entry[1])
 
-    offset += 2  # access flags
+    class_access_flags = read_u2(data, offset)
+    offset += 2
     offset += 2  # this class
     superclass_index = read_u2(data, offset)
     superclass_name = class_name(superclass_index) if superclass_index else None
@@ -115,15 +123,24 @@ def parse_class(data):
             raise ValueError("method reference has an invalid NameAndType entry")
         method_references.add((owner, utf8(name_and_type[1]), utf8(name_and_type[2])))
 
-    return methods, method_references, superclass_name
+    return methods, method_references, superclass_name, class_access_flags
 
 
 def verify_jar(path):
     with ZipFile(path) as jar:
-        tile_methods, _, _ = parse_class(jar.read(TILE_CLASS))
-        _, renderer_references, _ = parse_class(jar.read(RENDERER_CLASS))
-        base_container_methods, _, _ = parse_class(jar.read(BASE_CONTAINER_CLASS))
-        _, drive_container_references, drive_container_superclass = parse_class(jar.read(DRIVE_CONTAINER_CLASS))
+        tile_methods, _, _, _ = parse_class(jar.read(TILE_CLASS))
+        _, renderer_references, _, _ = parse_class(jar.read(RENDERER_CLASS))
+        base_container_methods, base_container_references, _, _ = parse_class(jar.read(BASE_CONTAINER_CLASS))
+        _, drive_container_references, drive_container_superclass, _ = parse_class(jar.read(DRIVE_CONTAINER_CLASS))
+        _, gui_references, _, _ = parse_class(jar.read(GUI_CLASS))
+        _, packet_references, _, _ = parse_class(jar.read(CONTAINER_SYNC_PACKET_CLASS))
+        unload_methods, _, _, unload_class_access = parse_class(jar.read(WORLD_UNLOAD_HANDLER_CLASS))
+        for required_class in (
+            "appeng/container/sync/SyncManager.class",
+            "appeng/container/sync/SyncEndpoint.class",
+        ):
+            if required_class not in jar.namelist():
+                raise SystemExit(f"{path}: missing container sync dependency {required_class}")
 
     for name, descriptor in REQUIRED_METHODS:
         if not any(
@@ -142,10 +159,46 @@ def verify_jar(path):
         ),
         None,
     )
-    if sync_registrar is None or not sync_registrar & 0x0004 or sync_registrar & 0x0008:
+    if sync_registrar is None or not sync_registrar & 0x0004 or not sync_registrar & 0x0010 or sync_registrar & 0x0008:
         raise SystemExit(
-            f"{path}: AEBaseContainer must declare protected instance syncRegistrar{SYNC_REGISTRAR_DESCRIPTOR}"
+            f"{path}: AEBaseContainer must declare protected final instance syncRegistrar{SYNC_REGISTRAR_DESCRIPTOR}"
         )
+    public_sync_apis = (
+        ("getSyncManager", SYNC_MANAGER_DESCRIPTOR),
+        ("receiveSyncData", RECEIVE_SYNC_DESCRIPTOR),
+    )
+    for name, descriptor in public_sync_apis:
+        access_flags = next(
+            (
+                flags
+                for method_name, method_descriptor, flags in base_container_methods
+                if method_name == name and method_descriptor == descriptor
+            ),
+            None,
+        )
+        if access_flags is None or not access_flags & 0x0001 or access_flags & 0x0008:
+            raise SystemExit(f"{path}: AEBaseContainer must declare public instance {name}{descriptor}")
+
+    if (SYNC_MANAGER_OWNER, "flushSync", "()V") not in base_container_references:
+        raise SystemExit(f"{path}: AEBaseContainer.detectAndSendChanges does not flush container sync updates")
+    if (BASE_CONTAINER_OWNER, "getSyncManager", SYNC_MANAGER_DESCRIPTOR) not in gui_references:
+        raise SystemExit(f"{path}: AEBaseGui does not resolve AEBaseContainer.getSyncManager")
+    if (BASE_CONTAINER_OWNER, "receiveSyncData", RECEIVE_SYNC_DESCRIPTOR) not in packet_references:
+        raise SystemExit(f"{path}: PacketContainerSync is missing its typed receiveSyncData reference")
+
+    if not unload_class_access & 0x0001:
+        raise SystemExit(f"{path}: ModUtils.WorldUnloadHandler must be public for Forge's generated event invoker")
+    unload_handler = next(
+        (
+            flags
+            for method_name, method_descriptor, flags in unload_methods
+            if method_name == "onWorldUnload" and method_descriptor == WORLD_UNLOAD_HANDLER_DESCRIPTOR
+        ),
+        None,
+    )
+    if unload_handler is None or not unload_handler & 0x0001:
+        raise SystemExit(f"{path}: ModUtils.WorldUnloadHandler.onWorldUnload must be public")
+
     if drive_container_superclass != BASE_CONTAINER_OWNER:
         raise SystemExit(
             f"{path}: ContainerDrive extends {drive_container_superclass}, expected {BASE_CONTAINER_OWNER}"
@@ -153,7 +206,7 @@ def verify_jar(path):
     if (DRIVE_CONTAINER_OWNER, "syncRegistrar", SYNC_REGISTRAR_DESCRIPTOR) not in drive_container_references:
         raise SystemExit(f"{path}: ContainerDrive is missing its syncRegistrar method reference")
 
-    print(f"{path}: drive renderer and ContainerDrive method references resolve to packaged AE2 classes")
+    print(f"{path}: renderer, container-sync ABI, and world-unload access are compatible")
 
 
 def main():
