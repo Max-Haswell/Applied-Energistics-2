@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+"""Check that packaged drive renderers can link to TileDrive's public API."""
+
+import argparse
+import struct
+from zipfile import ZipFile
+
+TILE_CLASS = "appeng/tile/storage/TileDrive.class"
+RENDERER_CLASS = "appeng/client/render/blocks/RenderDrive.class"
+TILE_OWNER = "appeng/tile/storage/TileDrive"
+REQUIRED_METHODS = {
+    ("getColor", "()Lappeng/api/util/AEColor;"),
+}
+
+
+def read_u2(data, offset):
+    return struct.unpack_from(">H", data, offset)[0]
+
+
+def read_u4(data, offset):
+    return struct.unpack_from(">I", data, offset)[0]
+
+
+def skip_attributes(data, offset, count):
+    for _ in range(count):
+        attribute_length = read_u4(data, offset + 2)
+        offset += 6 + attribute_length
+    return offset
+
+
+def parse_class(data):
+    if data[:4] != b"\xca\xfe\xba\xbe":
+        raise ValueError("not a Java class file")
+
+    constant_pool_count = read_u2(data, 8)
+    constant_pool = [None] * constant_pool_count
+    offset = 10
+    index = 1
+    while index < constant_pool_count:
+        tag = data[offset]
+        offset += 1
+        if tag == 1:  # CONSTANT_Utf8
+            length = read_u2(data, offset)
+            offset += 2
+            constant_pool[index] = (tag, data[offset : offset + length].decode("utf-8", errors="replace"))
+            offset += length
+        elif tag in (3, 4):  # Integer, Float
+            offset += 4
+        elif tag in (5, 6):  # Long, Double (take two constant-pool slots)
+            offset += 8
+            index += 1
+        elif tag in (7, 8, 16, 19, 20):  # Class, String, MethodType, Module, Package
+            constant_pool[index] = (tag, read_u2(data, offset))
+            offset += 2
+        elif tag in (9, 10, 11, 12, 17, 18):  # refs, NameAndType, Dynamic, InvokeDynamic
+            constant_pool[index] = (tag, read_u2(data, offset), read_u2(data, offset + 2))
+            offset += 4
+        elif tag == 15:  # MethodHandle
+            constant_pool[index] = (tag, data[offset], read_u2(data, offset + 1))
+            offset += 3
+        else:
+            raise ValueError(f"unknown constant-pool tag {tag}")
+        index += 1
+
+    def utf8(constant_index):
+        entry = constant_pool[constant_index]
+        if entry is None or entry[0] != 1:
+            raise ValueError(f"constant-pool entry {constant_index} is not UTF-8")
+        return entry[1]
+
+    def class_name(constant_index):
+        entry = constant_pool[constant_index]
+        if entry is None or entry[0] != 7:
+            raise ValueError(f"constant-pool entry {constant_index} is not a class")
+        return utf8(entry[1])
+
+    offset += 6  # access flags, this class, superclass
+    interface_count = read_u2(data, offset)
+    offset += 2 + interface_count * 2
+
+    field_count = read_u2(data, offset)
+    offset += 2
+    for _ in range(field_count):
+        offset += 6  # access flags, name, descriptor
+        attribute_count = read_u2(data, offset)
+        offset = skip_attributes(data, offset + 2, attribute_count)
+
+    methods = set()
+    method_count = read_u2(data, offset)
+    offset += 2
+    for _ in range(method_count):
+        access_flags = read_u2(data, offset)
+        name = utf8(read_u2(data, offset + 2))
+        descriptor = utf8(read_u2(data, offset + 4))
+        methods.add((name, descriptor, bool(access_flags & 0x0001)))
+        attribute_count = read_u2(data, offset + 6)
+        offset = skip_attributes(data, offset + 8, attribute_count)
+
+    method_references = set()
+    for entry in constant_pool:
+        if entry is None or entry[0] not in (10, 11):
+            continue
+        owner = class_name(entry[1])
+        name_and_type = constant_pool[entry[2]]
+        if name_and_type is None or name_and_type[0] != 12:
+            raise ValueError("method reference has an invalid NameAndType entry")
+        method_references.add((owner, utf8(name_and_type[1]), utf8(name_and_type[2])))
+
+    return methods, method_references
+
+
+def verify_jar(path):
+    with ZipFile(path) as jar:
+        tile_methods, _ = parse_class(jar.read(TILE_CLASS))
+        _, renderer_references = parse_class(jar.read(RENDERER_CLASS))
+
+    for name, descriptor in REQUIRED_METHODS:
+        if (name, descriptor, True) not in tile_methods:
+            raise SystemExit(f"{path}: TileDrive does not declare public {name}{descriptor}")
+        if (TILE_OWNER, name, descriptor) not in renderer_references:
+            raise SystemExit(f"{path}: RenderDrive does not reference TileDrive.{name}{descriptor}")
+
+    print(f"{path}: RenderDrive calls resolve to public TileDrive methods")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("jars", nargs="+", help="release JARs to inspect")
+    args = parser.parse_args()
+
+    for jar_path in args.jars:
+        verify_jar(jar_path)
+
+
+if __name__ == "__main__":
+    main()

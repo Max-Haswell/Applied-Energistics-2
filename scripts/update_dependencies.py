@@ -66,7 +66,7 @@ DEPENDENCIES = (
         "name": "EventHelper",
         "owner": "Max-Haswell",
         "repository": "EventHelper",
-        "tag_prefix": "1.7.10-",
+        "tag_prefix": "v",
         "artifact_asset": re.compile(r"^EventHelper-v.+-dev\.jar$"),
         "source_asset": None,
         "cleanup_patterns": ("EventHelper-*-dev.jar", "EventHelper-*-sources.jar", "EventHelper-*-dev-sources.jar"),

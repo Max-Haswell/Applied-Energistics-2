@@ -45,6 +45,7 @@ import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
 import appeng.api.storage.data.IAEStackType;
 import appeng.api.util.AECableType;
+import appeng.api.util.AEColor;
 import appeng.api.util.DimensionalCoord;
 import appeng.helpers.IPriorityHost;
 import appeng.items.AEBaseCell;
@@ -155,6 +156,14 @@ public class TileDrive extends AENetworkInvTile implements IChestOrDrive, IPrior
 	public int getCellCount()
 	{
 		return 10;
+	}
+
+	/**
+	 * Compatibility accessor used by the bundled drive renderer.
+	 */
+	public AEColor getColor()
+	{
+		return this.getProxy().getColor();
 	}
 
 	@Override
