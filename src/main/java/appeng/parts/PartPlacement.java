@@ -69,6 +69,29 @@ public class PartPlacement
 	private final ThreadLocal<Object> placing = new ThreadLocal<>();
 	private boolean wasCanceled = false;
 
+	/**
+	 * Entry point used by bundled part and facade items when Forge reaches Item.onItemUse directly.
+	 */
+	public static boolean placeItemPart(final ItemStack held, final EntityPlayer player, final World world,
+			final int x, final int y, final int z, final ForgeDirection side)
+	{
+		if (held == null || !(held.getItem() instanceof IPartItem))
+			return false;
+
+		IPartHost host = getOrCreateHost(world.getTileEntity(x, y, z), player, side.ordinal());
+		if (tryPlace(held, player, world, x, y, z, side, host))
+			return true;
+
+		final int targetX = x + side.offsetX;
+		final int targetY = y + side.offsetY;
+		final int targetZ = z + side.offsetZ;
+		final ForgeDirection opposite = side.getOpposite();
+		final IPartHost targetHost = getOrCreateHost(world.getTileEntity(targetX, targetY, targetZ), player,
+				opposite.ordinal());
+
+		return tryPlace(held, player, world, targetX, targetY, targetZ, opposite, targetHost);
+	}
+
 	public static boolean place(final ItemStack held, final int x, final int y, final int z, final int face, final EntityPlayer player, final World world, PlaceType pass, final int depth)
 	{
 		if (depth > 3)

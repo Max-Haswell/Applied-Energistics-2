@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check drive-renderer, container-sync, and world-unload ABI links in release JARs."""
+"""Check drive-renderer, item placement, container-sync, and unload ABI links in release JARs."""
 
 import argparse
 import struct
@@ -18,6 +18,16 @@ RECEIVE_SYNC_DESCRIPTOR = "(Lappeng/container/sync/SyncEndpoint;Lio/netty/buffer
 SYNC_MANAGER_OWNER = "appeng/container/sync/SyncManager"
 GUI_CLASS = "appeng/client/gui/AEBaseGui.class"
 CONTAINER_SYNC_PACKET_CLASS = "appeng/core/sync/packets/PacketContainerSync.class"
+PART_PLACEMENT_CLASS = "appeng/parts/PartPlacement.class"
+PART_PLACEMENT_OWNER = "appeng/parts/PartPlacement"
+ITEM_MULTIPART_CLASS = "appeng/items/parts/ItemMultiPart.class"
+ITEM_MULTIPART_OWNER = "appeng/items/parts/ItemMultiPart"
+ITEM_FACADE_CLASS = "appeng/items/parts/ItemFacade.class"
+ITEM_FACADE_OWNER = "appeng/items/parts/ItemFacade"
+PLACE_ITEM_PART_DESCRIPTOR = (
+    "(Lnet/minecraft/item/ItemStack;Lnet/minecraft/entity/player/EntityPlayer;"
+    "Lnet/minecraft/world/World;IIILnet/minecraftforge/common/util/ForgeDirection;)Z"
+)
 WORLD_UNLOAD_HANDLER_CLASS = "com/gamerforea/ae/ModUtils$WorldUnloadHandler.class"
 WORLD_UNLOAD_HANDLER_DESCRIPTOR = "(Lnet/minecraftforge/event/world/WorldEvent$Unload;)V"
 REQUIRED_METHODS = {
@@ -134,6 +144,9 @@ def verify_jar(path):
         _, drive_container_references, drive_container_superclass, _ = parse_class(jar.read(DRIVE_CONTAINER_CLASS))
         _, gui_references, _, _ = parse_class(jar.read(GUI_CLASS))
         _, packet_references, _, _ = parse_class(jar.read(CONTAINER_SYNC_PACKET_CLASS))
+        part_placement_methods, _, _, _ = parse_class(jar.read(PART_PLACEMENT_CLASS))
+        _, item_multipart_references, _, _ = parse_class(jar.read(ITEM_MULTIPART_CLASS))
+        _, item_facade_references, _, _ = parse_class(jar.read(ITEM_FACADE_CLASS))
         unload_methods, _, _, unload_class_access = parse_class(jar.read(WORLD_UNLOAD_HANDLER_CLASS))
         for required_class in (
             "appeng/container/sync/SyncManager.class",
@@ -186,6 +199,23 @@ def verify_jar(path):
     if (BASE_CONTAINER_OWNER, "receiveSyncData", RECEIVE_SYNC_DESCRIPTOR) not in packet_references:
         raise SystemExit(f"{path}: PacketContainerSync is missing its typed receiveSyncData reference")
 
+    place_item_part = next(
+        (
+            flags
+            for method_name, method_descriptor, flags in part_placement_methods
+            if method_name == "placeItemPart" and method_descriptor == PLACE_ITEM_PART_DESCRIPTOR
+        ),
+        None,
+    )
+    if place_item_part is None or not place_item_part & 0x0001 or not place_item_part & 0x0008:
+        raise SystemExit(f"{path}: PartPlacement must declare public static placeItemPart{PLACE_ITEM_PART_DESCRIPTOR}")
+    for caller, references in (
+        (ITEM_MULTIPART_OWNER, item_multipart_references),
+        (ITEM_FACADE_OWNER, item_facade_references),
+    ):
+        if (PART_PLACEMENT_OWNER, "placeItemPart", PLACE_ITEM_PART_DESCRIPTOR) not in references:
+            raise SystemExit(f"{path}: {caller} is missing its PartPlacement.placeItemPart reference")
+
     if not unload_class_access & 0x0001:
         raise SystemExit(f"{path}: ModUtils.WorldUnloadHandler must be public for Forge's generated event invoker")
     unload_handler = next(
@@ -206,7 +236,7 @@ def verify_jar(path):
     if (DRIVE_CONTAINER_OWNER, "syncRegistrar", SYNC_REGISTRAR_DESCRIPTOR) not in drive_container_references:
         raise SystemExit(f"{path}: ContainerDrive is missing its syncRegistrar method reference")
 
-    print(f"{path}: renderer, container-sync ABI, and world-unload access are compatible")
+    print(f"{path}: renderer, part-placement, container-sync ABI, and world-unload access are compatible")
 
 
 def main():
