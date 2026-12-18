@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Ensure the Entropy Manipulator checks protection at the fire placement target."""
+"""Ensure the Entropy Manipulator enforces EventHelper protection for attacks and fire placement."""
 
 from pathlib import Path
 
@@ -31,7 +31,22 @@ def main():
     if clicked_block_check < 0 or clicked_block_check >= branch_start:
         raise SystemExit("The original clicked block must remain protected as well")
 
-    print("Verified EventHelper protection checks for both the clicked block and fire placement target")
+    hit_entity_start = source.index("public boolean hitEntity(")
+    hit_entity_end = source.index("\n\t@Override\n\tpublic ItemStack onItemRightClick", hit_entity_start)
+    hit_entity = source[hit_entity_start:hit_entity_end]
+    attack_checks = (
+        "if (EventHelperHooks.cantDamage(hitter, target))",
+        "if (this.getAECurrentPower(item) > 1600)",
+        "this.extractAEPower(item, 1600);",
+        "target.setFire(8);",
+    )
+    attack_positions = [hit_entity.find(fragment) for fragment in attack_checks]
+    if any(position < 0 for position in attack_positions):
+        raise SystemExit("Missing EventHelper damage check for the Entropy Manipulator's melee fire effect")
+    if attack_positions != sorted(attack_positions):
+        raise SystemExit("Damage protection must run before the Entropy Manipulator consumes power or sets a target on fire")
+
+    print("Verified EventHelper protection for the clicked block, fire placement target, and melee target")
 
 
 if __name__ == "__main__":

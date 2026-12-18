@@ -170,6 +170,9 @@ public class ToolEntropyManipulator extends AEBasePoweredItem implements IBlockT
 	@Override
 	public boolean hitEntity(final ItemStack item, final EntityLivingBase target, final EntityLivingBase hitter)
 	{
+		if (EventHelperHooks.cantDamage(hitter, target))
+			return false;
+
 		if (this.getAECurrentPower(item) > 1600)
 		{
 			this.extractAEPower(item, 1600);
