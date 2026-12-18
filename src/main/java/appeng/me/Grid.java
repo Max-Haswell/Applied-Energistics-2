@@ -32,6 +32,7 @@ import com.gamerforea.ae.util.LongRingBuffer;
 
 import java.util.*;
 import java.util.Map.Entry;
+import java.util.function.Function;
 
 public class Grid implements IGrid
 {
@@ -298,35 +299,47 @@ public class Grid implements IGrid
 		if (accessType == null)
 			return null;
 
-		final Set<UUID> visited = new HashSet<>();
-		visited.add(this.getId());
-		return this.getAllRecursiveGridConnections(accessType, visited, 0);
+		// The direct subnet grids are always included. maxRecursiveDepth controls how many additional
+		// subnet levels are expanded, and breadth-first traversal ensures the shortest path wins.
+		final Set<Grid> connectedGrids = collectRecursiveConnections(
+				this,
+				AEConfig.instance.maxRecursiveDepth,
+				grid -> grid.getGridConnections(accessType));
+		final NetworkList result = new NetworkList();
+		result.addAll(connectedGrids);
+		return result;
 	}
 
-	private NetworkList getAllRecursiveGridConnections(final Class<? extends IGridHost> accessType,
-			final Set<UUID> visited, final int depth)
+	static <T> Set<T> collectRecursiveConnections(final T root, final int maxRecursiveDepth,
+			final Function<T, ? extends Iterable<T>> connections)
 	{
-		final NetworkList result = this.getGridConnections(accessType);
-		if (depth > AEConfig.instance.maxRecursiveDepth)
-			return result;
+		final Set<T> result = new LinkedHashSet<>();
+		final Map<T, Integer> depths = new HashMap<>();
+		final Queue<T> pending = new ArrayDeque<>();
 
-		for (final Entry<IGridHost, IGrid> entry : this.getSubnetGridMap(accessType).entrySet())
+		result.add(root);
+		depths.put(root, 0);
+		pending.add(root);
+
+		while (!pending.isEmpty())
 		{
-			if (!accessType.isInstance(entry.getKey()))
+			final T current = pending.remove();
+			final int depth = depths.get(current);
+			final Iterable<T> adjacent = connections.apply(current);
+			if (adjacent == null)
 				continue;
 
-			final Grid innerGrid = (Grid) entry.getValue();
-			if (innerGrid == null || !visited.add(innerGrid.getId()))
-				continue;
-
-			if (!result.contains(innerGrid))
-				result.add(innerGrid);
-
-			final NetworkList subResult = innerGrid.getAllRecursiveGridConnections(accessType, visited, depth + 1);
-			for (final Grid connectedGrid : subResult)
+			for (final T connected : adjacent)
 			{
-				if (!result.contains(connectedGrid))
-					result.add(connectedGrid);
+				if (connected == null)
+					continue;
+
+				result.add(connected);
+				if (depth < maxRecursiveDepth && !depths.containsKey(connected))
+				{
+					depths.put(connected, depth + 1);
+					pending.add(connected);
+				}
 			}
 		}
 
