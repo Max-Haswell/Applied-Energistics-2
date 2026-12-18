@@ -39,6 +39,9 @@ jobs:
       - name: Test chest and drive automation protection
         run: python3 scripts/test_chest_drive_auto_io_protection.py
 
+      - name: Test spatial entity protection
+        run: python3 scripts/test_spatial_entity_protection.py
+
       - name: Update supported 1.7.10 dependency JARs
         env:
           GITHUB_TOKEN: ${{ github.token }}

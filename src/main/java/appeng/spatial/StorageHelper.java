@@ -54,9 +54,15 @@ public class StorageHelper
 	 *
 	 * @param entity to be teleported entity
 	 * @param link   destination
+	 * @param actor  fake player used for protection checks
 	 * @return teleported entity
 	 */
-	private Entity teleportEntity(Entity entity, final TelDestination link)
+	private Entity teleportEntity(final Entity entity, final TelDestination link, final FakePlayer actor)
+	{
+		return this.teleportEntity(entity, link, actor, true);
+	}
+
+	private Entity teleportEntity(Entity entity, final TelDestination link, final FakePlayer actor, final boolean enforceProtection)
 	{
 		if (entity == null || entity.isDead)
 			return entity;
@@ -81,9 +87,12 @@ public class StorageHelper
 		if (newWorld == null)
 			return entity;
 
+		if (enforceProtection && this.isEntityProtected(actor, entity, oldWorld))
+			return entity;
+
 		// Is something riding? Handle it first.
 		if (entity.riddenByEntity != null)
-			return this.teleportEntity(entity.riddenByEntity, link);
+			return this.teleportEntity(entity.riddenByEntity, link, actor, enforceProtection);
 		// Are we riding something? Dismount and tell the mount to go first.
 		Entity cart = entity.ridingEntity;
 		Entity originalCart = null;
@@ -97,7 +106,7 @@ public class StorageHelper
 			originalCartY = cart.posY;
 			originalCartZ = cart.posZ;
 			entity.mountEntity(null);
-			cart = this.teleportEntity(originalCart, link);
+			cart = this.teleportEntity(originalCart, link, actor, enforceProtection);
 			if (cart == null || cart.isDead || cart.worldObj != newWorld)
 			{
 				// Keep the rider with its original mount if the mount could not be transferred.
@@ -120,7 +129,7 @@ public class StorageHelper
 
 				player.mcServer.getConfigurationManager().transferPlayerToDimension(player, link.dim.provider.dimensionId, new METeleporter(newWorld, link));
 				if (player.worldObj != newWorld)
-					return this.restoreRiderAfterTransferFailure(entity, cart, originalCart, oldWorld, link, originalCartX, originalCartY, originalCartZ);
+					return this.restoreRiderAfterTransferFailure(actor, entity, cart, originalCart, oldWorld, link, originalCartX, originalCartY, originalCartZ);
 			}
 			else
 			{
@@ -129,7 +138,7 @@ public class StorageHelper
 				final int entZ = oldEntity.chunkCoordZ;
 				final Entity newEntity = EntityList.createEntityByName(EntityList.getEntityString(oldEntity), newWorld);
 				if (newEntity == null)
-					return this.restoreRiderAfterTransferFailure(oldEntity, cart, originalCart, oldWorld, link, originalCartX, originalCartY, originalCartZ);
+					return this.restoreRiderAfterTransferFailure(actor, oldEntity, cart, originalCart, oldWorld, link, originalCartX, originalCartY, originalCartZ);
 
 				newEntity.copyDataFrom(oldEntity, true);
 				newEntity.setLocationAndAngles(link.x, link.y, link.z, oldEntity.rotationYaw, oldEntity.rotationPitch);
@@ -152,7 +161,7 @@ public class StorageHelper
 				if (!newWorld.spawnEntityInWorld(newEntity))
 				{
 					newEntity.setDead();
-					return this.restoreRiderAfterTransferFailure(oldEntity, cart, originalCart, oldWorld, link, originalCartX, originalCartY, originalCartZ);
+					return this.restoreRiderAfterTransferFailure(actor, oldEntity, cart, originalCart, oldWorld, link, originalCartX, originalCartY, originalCartZ);
 				}
 
 				if (oldEntity.addedToChunk && oldWorld.getChunkProvider().chunkExists(entX, entZ))
@@ -178,7 +187,21 @@ public class StorageHelper
 		return entity;
 	}
 
-	private Entity restoreRiderAfterTransferFailure(final Entity rider, final Entity cart, final Entity originalCart,
+	private boolean isEntityProtected(final FakePlayer actor, final Entity entity, final World world)
+	{
+		final World previousPlayerWorld = actor.worldObj;
+		try
+		{
+			actor.worldObj = world;
+			return EventHelperHooks.cantDamage(actor, entity);
+		}
+		finally
+		{
+			actor.worldObj = previousPlayerWorld;
+		}
+	}
+
+	private Entity restoreRiderAfterTransferFailure(final FakePlayer actor, final Entity rider, final Entity cart, final Entity originalCart,
 			final WorldServer oldWorld, final TelDestination link, final double originalCartX, final double originalCartY,
 			final double originalCartZ)
 	{
@@ -210,7 +233,7 @@ public class StorageHelper
 		final TelDestination reverseLink = new TelDestination(oldWorld, originalPosition,
 				originalCartX - reverseXOffset, originalCartY - reverseYOffset, originalCartZ - reverseZOffset,
 				reverseXOffset, reverseYOffset, reverseZOffset);
-		final Entity restoredCart = this.teleportEntity(cart, reverseLink);
+		final Entity restoredCart = this.teleportEntity(cart, reverseLink, actor, false);
 		if (restoredCart != null && restoredCart.worldObj == oldWorld && !restoredCart.isDead)
 			rider.mountEntity(restoredCart);
 
@@ -287,26 +310,10 @@ public class StorageHelper
 		try
 		{
 			for (final Entity e : dstE)
-			{
-				// TODO gamerforEA code start
-				player.worldObj = dst;
-				if (EventHelperHooks.cantDamage(player, e))
-					continue;
-				// TODO gamerforEA code end
-
-				this.teleportEntity(e, new TelDestination(src, srcBox, e.posX, e.posY, e.posZ, -i + x, -j + y, -k + z));
-			}
+				this.teleportEntity(e, new TelDestination(src, srcBox, e.posX, e.posY, e.posZ, -i + x, -j + y, -k + z), player);
 
 			for (final Entity e : srcE)
-			{
-				// TODO gamerforEA code start
-				player.worldObj = src;
-				if (EventHelperHooks.cantDamage(player, e))
-					continue;
-				// TODO gamerforEA code end
-
-				this.teleportEntity(e, new TelDestination(dst, dstBox, e.posX, e.posY, e.posZ, -x + i, -y + j, -z + k));
-			}
+				this.teleportEntity(e, new TelDestination(dst, dstBox, e.posX, e.posY, e.posZ, -x + i, -y + j, -z + k), player);
 		}
 		finally
 		{
