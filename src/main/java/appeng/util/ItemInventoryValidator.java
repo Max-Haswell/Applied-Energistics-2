@@ -13,7 +13,7 @@ import java.util.function.Predicate;
 /** Validates that a container's tool remains in its original inventory slot. */
 public final class ItemInventoryValidator
 {
-	public static final String NBT_KEY_ID = "UID";
+	public static final String NBT_KEY_ID = "appliedenergistics2:container_uid";
 
 	private final ItemStack stack;
 	private final Predicate<Item> itemValidator;
@@ -33,7 +33,7 @@ public final class ItemInventoryValidator
 				nbt = new NBTTagCompound();
 				stack.setTagCompound(nbt);
 			}
-			if (!nbt.hasKey(NBT_KEY_ID))
+			if (!nbt.hasKey(NBT_KEY_ID) || nbt.getInteger(NBT_KEY_ID) == 0)
 				nbt.setInteger(NBT_KEY_ID, ThreadLocalRandom.current().nextInt() | 1);
 		}
 	}

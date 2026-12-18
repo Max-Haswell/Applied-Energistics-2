@@ -481,13 +481,13 @@ public class TileChest extends AENetworkPowerTile
 	@Override
 	public boolean canInsertItem(final int slotIndex, final ItemStack insertingItem, final int side)
 	{
+		// TODO gamerforEA code start
+		if (EventConfig.chestDriveDenyAutoInsertExtract)
+			return false;
+		// TODO gamerforEA code end
+
 		if (slotIndex == 1)
 		{
-			// TODO gamerforEA code start
-			if (EventConfig.chestDriveDenyAutoInsertExtract)
-				return false;
-			// TODO gamerforEA code end
-
 			ICellRegistry cellRegistry = AEApi.instance().registries().cell();
 			for (final IAEStackType<?> type : AEStackTypeRegistry.getAllTypes())
 				if (cellRegistry.getCellInventory(insertingItem, this, type) != null)
@@ -521,13 +521,13 @@ public class TileChest extends AENetworkPowerTile
 	@Override
 	public int[] getAccessibleSlotsBySide(final ForgeDirection side)
 	{
+		// TODO gamerforEA code start
+		if (EventConfig.chestDriveDenyAutoInsertExtract)
+			return NO_SLOTS;
+		// TODO gamerforEA code end
+
 		if (ForgeDirection.SOUTH == side)
 		{
-			// TODO gamerforEA code start
-			if (EventConfig.chestDriveDenyAutoInsertExtract)
-				return NO_SLOTS;
-			// TODO gamerforEA code end
-
 			return FRONT;
 		}
 

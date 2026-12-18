@@ -36,6 +36,9 @@ jobs:
       - name: Test Entropy Manipulator protection
         run: python3 scripts/test_entropy_manipulator_protection.py
 
+      - name: Test chest and drive automation protection
+        run: python3 scripts/test_chest_drive_auto_io_protection.py
+
       - name: Update supported 1.7.10 dependency JARs
         env:
           GITHUB_TOKEN: ${{ github.token }}
