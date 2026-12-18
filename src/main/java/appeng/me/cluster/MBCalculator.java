@@ -62,31 +62,61 @@ public abstract class MBCalculator
 			while (this.checkXZ() && this.isValidTileAt(world, min.x - 1, min.y, min.z))
 			{
 				min.x--;
+				if (!this.checkMultiblockScale(min, max))
+				{
+					this.disconnect();
+					return;
+				}
 			}
 			// TODO gamerforEA add condition [1]
 			while (this.checkY() && this.isValidTileAt(world, min.x, min.y - 1, min.z))
 			{
 				min.y--;
+				if (!this.checkMultiblockScale(min, max))
+				{
+					this.disconnect();
+					return;
+				}
 			}
 			// TODO gamerforEA add condition [1]
 			while (this.checkXZ() && this.isValidTileAt(world, min.x, min.y, min.z - 1))
 			{
 				min.z--;
+				if (!this.checkMultiblockScale(min, max))
+				{
+					this.disconnect();
+					return;
+				}
 			}
 			// TODO gamerforEA add condition [1]
 			while (this.checkXZ() && this.isValidTileAt(world, max.x + 1, max.y, max.z))
 			{
 				max.x++;
+				if (!this.checkMultiblockScale(min, max))
+				{
+					this.disconnect();
+					return;
+				}
 			}
 			// TODO gamerforEA add condition [1]
 			while (this.checkY() && this.isValidTileAt(world, max.x, max.y + 1, max.z))
 			{
 				max.y++;
+				if (!this.checkMultiblockScale(min, max))
+				{
+					this.disconnect();
+					return;
+				}
 			}
 			// TODO gamerforEA add condition [1]
 			while (this.checkXZ() && this.isValidTileAt(world, max.x, max.y, max.z + 1))
 			{
 				max.z++;
+				if (!this.checkMultiblockScale(min, max))
+				{
+					this.disconnect();
+					return;
+				}
 			}
 
 			if (this.checkMultiblockScale(min, max))

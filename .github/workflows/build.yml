@@ -45,6 +45,9 @@ jobs:
       - name: Test spatial tile recovery coordinates
         run: python3 scripts/test_spatial_tile_recovery.py
 
+      - name: Test multiblock search bounds
+        run: python3 scripts/test_multiblock_search_bounds.py
+
       - name: Update supported 1.7.10 dependency JARs
         env:
           GITHUB_TOKEN: ${{ github.token }}
