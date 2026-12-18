@@ -40,11 +40,10 @@ public final class ItemInventoryValidator
 
 	public boolean canInteractWith(EntityPlayer player)
 	{
+		if (this.stack == null || player == null)
+			return false;
 		if (this.itemInHotbar && this.slotIndex >= 0 && this.slotIndex != player.inventory.currentItem)
 			return false;
-		if (this.stack == null)
-			return true;
-
 		if (this.slotIndex < 0)
 			return true;
 		ItemStack stackToCheck = player.inventory.getStackInSlot(this.slotIndex);
@@ -55,6 +54,8 @@ public final class ItemInventoryValidator
 
 	public boolean canSlotClick(int slot, int button, int buttonType, EntityPlayer player)
 	{
+		if (player == null)
+			return false;
 		if (this.slotNumber >= 0 && slot == this.slotNumber)
 			return false;
 		if (buttonType == 2 && this.itemInHotbar && this.slotIndex >= 0 && button == this.slotIndex)

@@ -106,16 +106,18 @@ public class ContainerNetworkTool extends AEBaseContainer
 	@Override
 	public void detectAndSendChanges()
 	{
-		final ItemStack currentItem = this.getPlayerInv().getCurrentItem();
+		ItemStack currentItem = this.getPlayerInv().getCurrentItem();
 
 		if (currentItem != this.toolInv.getItemStack())
-			if (currentItem != null)
-				if (Platform.isSameItem(this.toolInv.getItemStack(), currentItem))
-					this.getPlayerInv().setInventorySlotContents(this.getPlayerInv().currentItem, this.toolInv.getItemStack());
-				else
-					this.setValidContainer(false);
+		{
+			if (this.validator.canInteractWith(this.getInventoryPlayer().player))
+			{
+				this.getPlayerInv().setInventorySlotContents(this.getPlayerInv().currentItem, this.toolInv.getItemStack());
+				currentItem = this.getPlayerInv().getCurrentItem();
+			}
 			else
 				this.setValidContainer(false);
+		}
 
 		if (this.isValidContainer())
 		{

@@ -25,7 +25,7 @@ public final class AEItemBlockList
 	private final Map<Block, Set<Integer>> blocks = new HashMap<>();
 	private boolean loaded = true;
 
-	public void clear()
+	public synchronized void clear()
 	{
 		this.rawValues.clear();
 		this.items.clear();
@@ -33,12 +33,12 @@ public final class AEItemBlockList
 		this.loaded = true;
 	}
 
-	public Set<String> getRaw()
+	public synchronized Set<String> getRaw()
 	{
 		return new HashSet<>(this.rawValues);
 	}
 
-	public void addRaw(Collection<String> values)
+	public synchronized void addRaw(Collection<String> values)
 	{
 		this.rawValues.addAll(values);
 		this.items.clear();
@@ -51,7 +51,7 @@ public final class AEItemBlockList
 		return stack != null && this.contains(stack.getItem(), stack.getItemDamage());
 	}
 
-	public boolean contains(Item item, int metadata)
+	public synchronized boolean contains(Item item, int metadata)
 	{
 		if (item == null)
 			return false;
@@ -62,7 +62,7 @@ public final class AEItemBlockList
 		return this.contains(this.items, item, metadata);
 	}
 
-	public boolean contains(Block block, int metadata)
+	public synchronized boolean contains(Block block, int metadata)
 	{
 		if (block == null)
 			return false;
@@ -76,7 +76,6 @@ public final class AEItemBlockList
 		if (this.loaded)
 			return;
 
-		this.loaded = true;
 		for (String rawValue : this.rawValues)
 		{
 			String value = rawValue.trim();
@@ -97,6 +96,7 @@ public final class AEItemBlockList
 			if (block != null && block != Blocks.air)
 				add(this.blocks, block, metadata);
 		}
+		this.loaded = true;
 	}
 
 	private boolean contains(Map<?, Set<Integer>> entries, Object key, int metadata)
