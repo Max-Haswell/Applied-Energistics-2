@@ -12,7 +12,10 @@ BASE_CONTAINER_CLASS = "appeng/container/AEBaseContainer.class"
 BASE_CONTAINER_OWNER = "appeng/container/AEBaseContainer"
 DRIVE_CONTAINER_CLASS = "appeng/container/implementations/ContainerDrive.class"
 DRIVE_CONTAINER_OWNER = "appeng/container/implementations/ContainerDrive"
+DRIVE_WATCHER_CLASS = "appeng/tile/storage/TileDrive$DriveWatcher.class"
 SYNC_REGISTRAR_DESCRIPTOR = "()Lappeng/container/sync/SyncRegistrar;"
+CONFIG_MANAGER_DESCRIPTOR = "()Lappeng/api/util/IConfigManager;"
+RESHUFFLE_ACCESS_DESCRIPTOR = "()Lappeng/api/config/AccessRestriction;"
 SYNC_MANAGER_DESCRIPTOR = "()Lappeng/container/sync/SyncManager;"
 RECEIVE_SYNC_DESCRIPTOR = "(Lappeng/container/sync/SyncEndpoint;Lio/netty/buffer/ByteBuf;)V"
 SYNC_MANAGER_OWNER = "appeng/container/sync/SyncManager"
@@ -142,6 +145,7 @@ def verify_jar(path):
         _, renderer_references, _, _ = parse_class(jar.read(RENDERER_CLASS))
         base_container_methods, base_container_references, _, _ = parse_class(jar.read(BASE_CONTAINER_CLASS))
         _, drive_container_references, drive_container_superclass, _ = parse_class(jar.read(DRIVE_CONTAINER_CLASS))
+        _, drive_watcher_references, _, _ = parse_class(jar.read(DRIVE_WATCHER_CLASS))
         _, gui_references, _, _ = parse_class(jar.read(GUI_CLASS))
         _, packet_references, _, _ = parse_class(jar.read(CONTAINER_SYNC_PACKET_CLASS))
         part_placement_methods, _, _, _ = parse_class(jar.read(PART_PLACEMENT_CLASS))
@@ -163,6 +167,48 @@ def verify_jar(path):
             raise SystemExit(f"{path}: TileDrive does not declare public {name}{descriptor}")
         if (TILE_OWNER, name, descriptor) not in renderer_references:
             raise SystemExit(f"{path}: RenderDrive does not reference TileDrive.{name}{descriptor}")
+
+    config_manager_accessor = next(
+        (
+            access_flags
+            for method_name, method_descriptor, access_flags in tile_methods
+            if method_name == "getConfigManager" and method_descriptor == CONFIG_MANAGER_DESCRIPTOR
+        ),
+        None,
+    )
+    if (
+        config_manager_accessor is None
+        or not config_manager_accessor & 0x0001
+        or config_manager_accessor & 0x0008
+    ):
+        raise SystemExit(
+            f"{path}: TileDrive must declare public instance getConfigManager{CONFIG_MANAGER_DESCRIPTOR}"
+        )
+    if (TILE_OWNER, "getConfigManager", CONFIG_MANAGER_DESCRIPTOR) not in drive_container_references:
+        raise SystemExit(
+            f"{path}: ContainerDrive is missing its TileDrive.getConfigManager{CONFIG_MANAGER_DESCRIPTOR} reference"
+        )
+
+    reshuffle_access_accessor = next(
+        (
+            access_flags
+            for method_name, method_descriptor, access_flags in tile_methods
+            if method_name == "getReshuffleAccess" and method_descriptor == RESHUFFLE_ACCESS_DESCRIPTOR
+        ),
+        None,
+    )
+    if (
+        reshuffle_access_accessor is None
+        or not reshuffle_access_accessor & 0x0001
+        or reshuffle_access_accessor & 0x0008
+    ):
+        raise SystemExit(
+            f"{path}: TileDrive must declare public instance getReshuffleAccess{RESHUFFLE_ACCESS_DESCRIPTOR}"
+        )
+    if (TILE_OWNER, "getReshuffleAccess", RESHUFFLE_ACCESS_DESCRIPTOR) not in drive_watcher_references:
+        raise SystemExit(
+            f"{path}: bundled TileDrive.DriveWatcher is missing its getReshuffleAccess{RESHUFFLE_ACCESS_DESCRIPTOR} reference"
+        )
 
     sync_registrar = next(
         (
@@ -236,7 +282,10 @@ def verify_jar(path):
     if (DRIVE_CONTAINER_OWNER, "syncRegistrar", SYNC_REGISTRAR_DESCRIPTOR) not in drive_container_references:
         raise SystemExit(f"{path}: ContainerDrive is missing its syncRegistrar method reference")
 
-    print(f"{path}: renderer, part-placement, container-sync ABI, and world-unload access are compatible")
+    print(
+        f"{path}: drive renderer/configuration, part-placement, container-sync ABI, "
+        "and world-unload access are compatible"
+    )
 
 
 def main():

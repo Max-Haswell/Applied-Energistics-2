@@ -23,6 +23,8 @@ import static appeng.util.item.AEItemStackType.ITEM_STACK_TYPE;
 import com.google.common.base.Optional;
 
 import appeng.api.AEApi;
+import appeng.api.config.AccessRestriction;
+import appeng.api.config.Settings;
 import appeng.api.config.Upgrades;
 import appeng.api.implementations.tiles.IChestOrDrive;
 import appeng.api.networking.GridFlags;
@@ -47,6 +49,8 @@ import appeng.api.storage.data.IAEStackType;
 import appeng.api.util.AECableType;
 import appeng.api.util.AEColor;
 import appeng.api.util.DimensionalCoord;
+import appeng.api.util.IConfigManager;
+import appeng.api.util.IConfigurableObject;
 import appeng.helpers.IPriorityHost;
 import appeng.items.AEBaseCell;
 import appeng.items.materials.ItemMultiMaterial;
@@ -59,6 +63,8 @@ import appeng.tile.events.TileEventType;
 import appeng.tile.grid.AENetworkInvTile;
 import appeng.tile.inventory.AppEngInternalInventory;
 import appeng.tile.inventory.InvOperation;
+import appeng.util.ConfigManager;
+import appeng.util.IConfigManagerHost;
 import appeng.util.IterationCounter;
 import appeng.util.Platform;
 import com.gamerforea.ae.EventConfig;
@@ -75,13 +81,15 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
-public class TileDrive extends AENetworkInvTile implements IChestOrDrive, IPriorityHost
+public class TileDrive extends AENetworkInvTile
+		implements IChestOrDrive, IPriorityHost, IConfigurableObject, IConfigManagerHost
 {
 	private final int[] sides = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9 };
 	private final AppEngInternalInventory inv = new AppEngInternalInventory(this, 10);
 	private final ICellHandler[] handlersBySlot = new ICellHandler[10];
 	private final DriveWatcher<?>[] invBySlot = new DriveWatcher<?>[10];
 	private final BaseActionSource mySrc;
+	private final IConfigManager config = new ConfigManager(this);
 	private boolean isCached = false;
 	@SuppressWarnings("rawtypes")
 	private final Map<IAEStackType<?>, List<IMEInventoryHandler>> cellsMap = new IdentityHashMap<>();
@@ -108,6 +116,7 @@ public class TileDrive extends AENetworkInvTile implements IChestOrDrive, IPrior
 	{
 		this.mySrc = new MachineSource(this);
 		this.getProxy().setFlags(GridFlags.REQUIRE_CHANNEL);
+		this.config.registerSetting(Settings.RESHUFFLE_ACCESS, AccessRestriction.READ_WRITE);
 	}
 
 	@TileEvent(TileEventType.NETWORK_WRITE)
@@ -213,6 +222,7 @@ public class TileDrive extends AENetworkInvTile implements IChestOrDrive, IPrior
 	@TileEvent(TileEventType.WORLD_NBT_READ)
 	public void readFromNBT_TileDrive(final NBTTagCompound data)
 	{
+		this.config.readFromNBT(data);
 		this.isCached = false;
 		this.priority = data.getInteger("priority");
 	}
@@ -220,6 +230,7 @@ public class TileDrive extends AENetworkInvTile implements IChestOrDrive, IPrior
 	@TileEvent(TileEventType.WORLD_NBT_WRITE)
 	public void writeToNBT_TileDrive(final NBTTagCompound data)
 	{
+		this.config.writeToNBT(data);
 		data.setInteger("priority", this.priority);
 	}
 
@@ -434,6 +445,23 @@ public class TileDrive extends AENetworkInvTile implements IChestOrDrive, IPrior
 		{
 			// :P
 		}
+	}
+
+	@Override
+	public IConfigManager getConfigManager()
+	{
+		return this.config;
+	}
+
+	@Override
+	public void updateSetting(final IConfigManager manager, final Enum settingName, final Enum newValue)
+	{
+		this.markDirty();
+	}
+
+	public AccessRestriction getReshuffleAccess()
+	{
+		return (AccessRestriction) this.config.getSetting(Settings.RESHUFFLE_ACCESS);
 	}
 
 	@Override
