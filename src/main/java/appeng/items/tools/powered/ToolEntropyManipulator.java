@@ -298,6 +298,10 @@ public class ToolEntropyManipulator extends AEBasePoweredItem implements IBlockT
 					if (!p.canPlayerEdit(x, y, z, side, item))
 						return false;
 
+					// Check the adjacent fire-placement cell, not only the block that was clicked.
+					if (EventHelperHooks.cantBreak(p, w, x, y, z))
+						return false;
+
 					if (w.isAirBlock(x, y, z))
 					{
 						this.extractAEPower(item, 1600);

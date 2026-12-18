@@ -33,6 +33,9 @@ jobs:
       - name: Test AppEng.cfg localization
         run: python3 scripts/test_event_config_localization.py
 
+      - name: Test Entropy Manipulator region protection
+        run: python3 scripts/test_entropy_manipulator_region_protection.py
+
       - name: Update supported 1.7.10 dependency JARs
         env:
           GITHUB_TOKEN: ${{ github.token }}
