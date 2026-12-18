@@ -339,14 +339,17 @@ public class CachedPlane
 		try
 		{
 			final Column c = this.myColumns[x][z];
+			final int worldX = x + this.x_offset;
+			final int worldY = y + this.y_offset;
+			final int worldZ = z + this.z_offset;
 
-			if (c.doNotSkip(y + this.y_offset) || alternateDestination == null)
+			if (c.doNotSkip(worldY) || alternateDestination == null)
 			{
 				final IMovableHandler handler = this.getHandler(te);
 
 				try
 				{
-					handler.moveTile(te, this.getWorld(), x + this.x_offset, y + this.y_offset, z + this.z_offset);
+					handler.moveTile(te, this.getWorld(), worldX, worldY, worldZ);
 				}
 				catch (final Throwable e)
 				{
@@ -354,17 +357,16 @@ public class CachedPlane
 
 					// attempt recovery...
 					te.setWorldObj(this.getWorld());
-					te.xCoord = x;
-					te.yCoord = y;
-					te.zCoord = z;
+					te.xCoord = worldX;
+					te.yCoord = worldY;
+					te.zCoord = worldZ;
 
-					c.c.func_150812_a(c.x, y + y, c.z, te);
-					// c.c.setChunkTileEntity( c.x, y + y, c.z, te );
+					c.c.func_150812_a(c.x, worldY, c.z, te);
 
 					if (c.c.isChunkLoaded)
 					{
 						this.getWorld().addTileEntity(te);
-						this.getWorld().markBlockForUpdate(x, y, z);
+						this.getWorld().markBlockForUpdate(worldX, worldY, worldZ);
 					}
 				}
 
