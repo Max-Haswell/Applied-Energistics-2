@@ -430,8 +430,9 @@ jobs:
                   title,
                   re.IGNORECASE,
               )
-              if dependency_update or release_notes_maintenance:
-                  # Dependency refreshes and release-note tooling maintenance are not user-facing changes.
+              skip_release_notes = title.lower().endswith(" [skip release notes]")
+              if dependency_update or release_notes_maintenance or skip_release_notes:
+                  # Dependency refreshes, explicit test-only commits, and release-note tooling maintenance are not user-facing changes.
                   continue
 
               descriptions = [

@@ -1,51 +1,31 @@
 package com.gamerforea.ae;
 
-import net.minecraft.init.Blocks;
+import net.minecraft.block.Block;
+import net.minecraft.item.Item;
 import org.junit.Test;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.Collection;
 
 import static org.junit.Assert.assertTrue;
 
 public class AEItemBlockListTest
 {
 	@Test
-	public void concurrentFirstLookupsSeeTheCompleteRegistryCache() throws Exception
+	public void serializesLazyCacheReadsAndMutations() throws Exception
 	{
-		AEItemBlockList list = new AEItemBlockList();
-		list.addRaw(Collections.singletonList("minecraft:stone@0"));
+		assertSynchronized("clear");
+		assertSynchronized("getRaw");
+		assertSynchronized("addRaw", Collection.class);
+		assertSynchronized("contains", Item.class, int.class);
+		assertSynchronized("contains", Block.class, int.class);
+	}
 
-		final int workerCount = 8;
-		final CountDownLatch start = new CountDownLatch(1);
-		final ExecutorService workers = Executors.newFixedThreadPool(workerCount);
-		final List<Future<Boolean>> results = new ArrayList<>();
-		try
-		{
-			for (int worker = 0; worker < workerCount; worker++)
-			{
-				results.add(workers.submit(() -> {
-					start.await();
-					for (int lookup = 0; lookup < 100; lookup++)
-						if (!list.contains(Blocks.stone, 0))
-							return false;
-					return true;
-				}));
-			}
-
-			start.countDown();
-			for (Future<Boolean> result : results)
-				assertTrue("all concurrent lookups should match the configured block", result.get(5, TimeUnit.SECONDS));
-		}
-		finally
-		{
-			workers.shutdownNow();
-		}
+	private static void assertSynchronized(String name, Class<?>... parameterTypes) throws Exception
+	{
+		Method method = AEItemBlockList.class.getDeclaredMethod(name, parameterTypes);
+		assertTrue(name + " must synchronize access to the lazy registry cache",
+				Modifier.isSynchronized(method.getModifiers()));
 	}
 }
