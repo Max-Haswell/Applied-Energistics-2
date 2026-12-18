@@ -129,10 +129,15 @@ public class EnergyGridCache implements IEnergyGrid
 			this.lastStoredPower = this.getStoredPower();
 
 			final EnergyThreshold low = new EnergyThreshold(Math.min(oldPower, this.lastStoredPower), null);
-			final EnergyThreshold high = new EnergyThreshold(Math.max(oldPower, this.lastStoredPower), null);
-			for (final EnergyThreshold th : this.getInterests().subSet(low, true, high, true))
+			final double highLimit = Math.max(oldPower, this.lastStoredPower);
+			final Iterator<EnergyThreshold> interestIterator = this.getInterests().tailSet(low, true).iterator();
+			while (interestIterator.hasNext())
 			{
-				((EnergyWatcher) th.getWatcher()).post(this);
+				final EnergyThreshold interest = interestIterator.next();
+				if (Double.compare(interest.getLimit(), highLimit) > 0)
+					break;
+
+				((EnergyWatcher) interest.getWatcher()).post(this);
 			}
 		}
 
