@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check drive-renderer, item placement, container-sync, and unload ABI links in release JARs."""
+"""Check bundled AE2 caller/callee ABI links in client and server release JARs."""
 
 import argparse
 import struct
@@ -16,6 +16,14 @@ DRIVE_WATCHER_CLASS = "appeng/tile/storage/TileDrive$DriveWatcher.class"
 SYNC_REGISTRAR_DESCRIPTOR = "()Lappeng/container/sync/SyncRegistrar;"
 CONFIG_MANAGER_DESCRIPTOR = "()Lappeng/api/util/IConfigManager;"
 RESHUFFLE_ACCESS_DESCRIPTOR = "()Lappeng/api/config/AccessRestriction;"
+IS_VALID_SRC_SLOT_DESCRIPTOR = "(Lappeng/container/slot/AppEngSlot;)Z"
+VALID_DESTINATION_SLOTS_DESCRIPTOR = "(ZLnet/minecraft/item/ItemStack;)Ljava/util/List;"
+VALID_DESTINATION_FAKE_SLOT_DESCRIPTOR = "(Lnet/minecraft/item/ItemStack;)Lappeng/container/slot/SlotFake;"
+PRIMARY_GUI_DESCRIPTOR = "()Lappeng/container/PrimaryGui;"
+SET_PRIMARY_GUI_DESCRIPTOR = "(Lappeng/container/PrimaryGui;)V"
+TARGET_SLOT_INDEX_DESCRIPTOR = "()I"
+SWITCHABLE_GUI_NEXT_DESCRIPTOR = "()I"
+SET_SWITCHABLE_GUI_NEXT_DESCRIPTOR = "(I)V"
 SYNC_MANAGER_DESCRIPTOR = "()Lappeng/container/sync/SyncManager;"
 RECEIVE_SYNC_DESCRIPTOR = "(Lappeng/container/sync/SyncEndpoint;Lio/netty/buffer/ByteBuf;)V"
 SYNC_MANAGER_OWNER = "appeng/container/sync/SyncManager"
@@ -33,6 +41,44 @@ PLACE_ITEM_PART_DESCRIPTOR = (
 )
 WORLD_UNLOAD_HANDLER_CLASS = "com/gamerforea/ae/ModUtils$WorldUnloadHandler.class"
 WORLD_UNLOAD_HANDLER_DESCRIPTOR = "(Lnet/minecraftforge/event/world/WorldEvent$Unload;)V"
+PRIMARY_GUI_API_REFERENCES = (
+    ("appeng/container/ContainerSubGui.class", "setPrimaryGui", SET_PRIMARY_GUI_DESCRIPTOR),
+    (
+        "appeng/container/implementations/ContainerAdvancedLevelEmitter.class",
+        "setPrimaryGui",
+        SET_PRIMARY_GUI_DESCRIPTOR,
+    ),
+    ("appeng/core/sync/packets/PacketInventoryAction.class", "createPrimaryGui", PRIMARY_GUI_DESCRIPTOR),
+    (
+        "appeng/core/sync/packets/PacketInventoryAction.class",
+        "getTargetSlotIndex",
+        TARGET_SLOT_INDEX_DESCRIPTOR,
+    ),
+    ("appeng/core/sync/packets/PacketPatternValueSet.class", "getPrimaryGui", PRIMARY_GUI_DESCRIPTOR),
+    ("appeng/core/sync/packets/PacketRemoteRename.class", "createPrimaryGui", PRIMARY_GUI_DESCRIPTOR),
+    (
+        "appeng/core/sync/packets/PacketRemoteRename.class",
+        "getTargetSlotIndex",
+        TARGET_SLOT_INDEX_DESCRIPTOR,
+    ),
+    ("appeng/core/sync/packets/PacketSwitchGuis.class", "createPrimaryGui", PRIMARY_GUI_DESCRIPTOR),
+    ("appeng/core/sync/packets/PacketSwitchGuis.class", "getPrimaryGui", PRIMARY_GUI_DESCRIPTOR),
+    (
+        "appeng/core/sync/packets/PacketSwitchGuis.class",
+        "getTargetSlotIndex",
+        TARGET_SLOT_INDEX_DESCRIPTOR,
+    ),
+    (
+        "appeng/container/implementations/ContainerInterfaceTerminal.class",
+        "isValidSrcSlotForTransfer",
+        IS_VALID_SRC_SLOT_DESCRIPTOR,
+    ),
+    (
+        "appeng/container/implementations/ContainerInterfaceTerminal.class",
+        "getValidDestinationSlots",
+        VALID_DESTINATION_SLOTS_DESCRIPTOR,
+    ),
+)
 REQUIRED_METHODS = {
     ("getColor", "()Lappeng/api/util/AEColor;"),
 }
@@ -148,6 +194,11 @@ def verify_jar(path):
         _, drive_watcher_references, _, _ = parse_class(jar.read(DRIVE_WATCHER_CLASS))
         _, gui_references, _, _ = parse_class(jar.read(GUI_CLASS))
         _, packet_references, _, _ = parse_class(jar.read(CONTAINER_SYNC_PACKET_CLASS))
+        primary_gui_api_references = {}
+        for caller, _, _ in PRIMARY_GUI_API_REFERENCES:
+            if caller not in primary_gui_api_references:
+                _, references, _, _ = parse_class(jar.read(caller))
+                primary_gui_api_references[caller] = references
         part_placement_methods, _, _, _ = parse_class(jar.read(PART_PLACEMENT_CLASS))
         _, item_multipart_references, _, _ = parse_class(jar.read(ITEM_MULTIPART_CLASS))
         _, item_facade_references, _, _ = parse_class(jar.read(ITEM_FACADE_CLASS))
@@ -238,6 +289,49 @@ def verify_jar(path):
         if access_flags is None or not access_flags & 0x0001 or access_flags & 0x0008:
             raise SystemExit(f"{path}: AEBaseContainer must declare public instance {name}{descriptor}")
 
+    gui_transfer_apis = (
+        ("isValidSrcSlotForTransfer", IS_VALID_SRC_SLOT_DESCRIPTOR),
+        ("getValidDestinationSlots", VALID_DESTINATION_SLOTS_DESCRIPTOR),
+        ("getValidDestinationFakeSlot", VALID_DESTINATION_FAKE_SLOT_DESCRIPTOR),
+    )
+    for name, descriptor in gui_transfer_apis:
+        access_flags = next(
+            (
+                flags
+                for method_name, method_descriptor, flags in base_container_methods
+                if method_name == name and method_descriptor == descriptor
+            ),
+            None,
+        )
+        if access_flags is None or not access_flags & 0x0001 or access_flags & 0x0008:
+            raise SystemExit(f"{path}: AEBaseContainer must declare public instance {name}{descriptor}")
+        if (BASE_CONTAINER_OWNER, name, descriptor) not in gui_references:
+            raise SystemExit(f"{path}: AEBaseGui is missing its AEBaseContainer.{name}{descriptor} reference")
+
+    primary_gui_apis = (
+        ("setPrimaryGui", SET_PRIMARY_GUI_DESCRIPTOR),
+        ("createPrimaryGui", PRIMARY_GUI_DESCRIPTOR),
+        ("getPrimaryGui", PRIMARY_GUI_DESCRIPTOR),
+        ("getTargetSlotIndex", TARGET_SLOT_INDEX_DESCRIPTOR),
+        ("getSwitchAbleGuiNext", SWITCHABLE_GUI_NEXT_DESCRIPTOR),
+        ("setSwitchAbleGuiNext", SET_SWITCHABLE_GUI_NEXT_DESCRIPTOR),
+    )
+    for name, descriptor in primary_gui_apis:
+        access_flags = next(
+            (
+                flags
+                for method_name, method_descriptor, flags in base_container_methods
+                if method_name == name and method_descriptor == descriptor
+            ),
+            None,
+        )
+        if access_flags is None or not access_flags & 0x0001 or access_flags & 0x0008:
+            raise SystemExit(f"{path}: AEBaseContainer must declare public instance {name}{descriptor}")
+    for caller, name, descriptor in PRIMARY_GUI_API_REFERENCES:
+        references = primary_gui_api_references[caller]
+        if (BASE_CONTAINER_OWNER, name, descriptor) not in references:
+            raise SystemExit(f"{path}: {caller} is missing its AEBaseContainer.{name}{descriptor} reference")
+
     if (SYNC_MANAGER_OWNER, "flushSync", "()V") not in base_container_references:
         raise SystemExit(f"{path}: AEBaseContainer.detectAndSendChanges does not flush container sync updates")
     if (BASE_CONTAINER_OWNER, "getSyncManager", SYNC_MANAGER_DESCRIPTOR) not in gui_references:
@@ -283,8 +377,8 @@ def verify_jar(path):
         raise SystemExit(f"{path}: ContainerDrive is missing its syncRegistrar method reference")
 
     print(
-        f"{path}: drive renderer/configuration, part-placement, container-sync ABI, "
-        "and world-unload access are compatible"
+        f"{path}: drive renderer/configuration, GUI transfer/switch APIs, part-placement, "
+        "container-sync ABI, and world-unload access are compatible"
     )
 
 

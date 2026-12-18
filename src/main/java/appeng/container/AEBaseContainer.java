@@ -52,8 +52,10 @@ import appeng.container.sync.SyncEndpoint;
 import appeng.container.sync.SyncManager;
 import appeng.container.sync.SyncRegistrar;
 import appeng.container.slot.*;
+import appeng.container.interfaces.IInventorySlotAware;
 import appeng.core.AEConfig;
 import appeng.core.AELog;
+import appeng.core.sync.GuiBridge;
 import appeng.core.sync.network.NetworkHandler;
 import appeng.core.sync.packets.PacketHighlightBlockStorage;
 import appeng.core.sync.packets.PacketGuiDataSync;
@@ -63,6 +65,7 @@ import appeng.core.sync.packets.PacketPartialItem;
 import appeng.core.sync.packets.PacketValueConfig;
 import appeng.core.sync.packets.PacketVirtualSlot;
 import appeng.helpers.ICustomNameObject;
+import appeng.helpers.IPrimaryGuiIconProvider;
 import appeng.helpers.InventoryAction;
 import appeng.me.Grid;
 import appeng.me.NetworkList;
@@ -113,6 +116,7 @@ public abstract class AEBaseContainer extends Container
 	private final TileEntity tileEntity;
 	private final IPart part;
 	private final IGuiItemObject obj;
+	private final int targetSlotIndex;
 	private final List<PacketPartialItem> dataChunks = new LinkedList<>();
 	private final HashMap<Integer, SyncData> syncData = new HashMap<>();
 	private DataSynchronization dataSync;
@@ -121,6 +125,8 @@ public abstract class AEBaseContainer extends Container
 	private boolean isContainerValid = true;
 	private String customName;
 	private ContainerOpenContext openContext;
+	private PrimaryGui primaryGui;
+	private int switchAbleGuiItemNext = Integer.MIN_VALUE;
 	private IMEInventoryHandler<IAEItemStack> cellInv;
 	private IEnergySource powerSrc;
 	private boolean sentCustomName;
@@ -186,6 +192,10 @@ public abstract class AEBaseContainer extends Container
 		// TODO gamerforEA code end
 
 		this.mySrc = new PlayerSource(ip.player, this.getActionHost());
+		final Object target = this.getTarget();
+		this.targetSlotIndex = this.tileEntity == null && target instanceof IInventorySlotAware
+				? ((IInventorySlotAware) target).getInventorySlot()
+				: Integer.MIN_VALUE;
 		this.prepareSync();
 	}
 
@@ -278,6 +288,9 @@ public abstract class AEBaseContainer extends Container
 		if (this.tileEntity == null && this.part == null && this.obj == null)
 			throw new IllegalArgumentException("Must have a valid anchor, instead " + anchor + " in " + ip);
 
+		if (this.obj instanceof IInventorySlotAware)
+			this.lockPlayerInventorySlot(((IInventorySlotAware) this.obj).getInventorySlot());
+
 		// TODO gamerforEA code start
 		if (this.useGuiOnePlayer())
 		{
@@ -291,6 +304,10 @@ public abstract class AEBaseContainer extends Container
 		// TODO gamerforEA code end
 
 		this.mySrc = new PlayerSource(ip.player, this.getActionHost());
+		final Object target = this.getTarget();
+		this.targetSlotIndex = this.tileEntity == null && target instanceof IInventorySlotAware
+				? ((IInventorySlotAware) target).getInventorySlot()
+				: Integer.MIN_VALUE;
 		this.prepareSync();
 	}
 
@@ -572,6 +589,55 @@ public abstract class AEBaseContainer extends Container
 		}
 
 		super.detectAndSendChanges();
+	}
+
+	public boolean isValidSrcSlotForTransfer(final AppEngSlot clickSlot)
+	{
+		if (clickSlot == null || !clickSlot.getHasStack()
+				|| clickSlot instanceof SlotDisabled
+				|| clickSlot instanceof SlotInaccessible)
+			return false;
+
+		return clickSlot.getStack() != null;
+	}
+
+	public List<AppEngSlot> getValidDestinationSlots(final boolean isPlayerSideSlot, final ItemStack stackInSlot)
+	{
+		final List<AppEngSlot> selectedSlots = new ArrayList<>();
+
+		for (final Object inventorySlot : this.inventorySlots)
+		{
+			final AppEngSlot slot = (AppEngSlot) inventorySlot;
+
+			if (isPlayerSideSlot == slot.isPlayerSide())
+				continue;
+			if (slot instanceof SlotDisabled || slot instanceof SlotFake || slot instanceof SlotCraftingMatrix)
+				continue;
+
+			if (slot.isItemValid(stackInSlot))
+				selectedSlots.add(slot);
+		}
+
+		return selectedSlots;
+	}
+
+	public SlotFake getValidDestinationFakeSlot(final ItemStack stackInSlot)
+	{
+		for (final Object inventorySlot : this.inventorySlots)
+		{
+			final AppEngSlot slot = (AppEngSlot) inventorySlot;
+			final ItemStack destination = slot.getStack();
+
+			if (!slot.isPlayerSide() && slot instanceof SlotFake)
+			{
+				if (Platform.isSameItemPrecise(destination, stackInSlot))
+					return null;
+				if (destination == null)
+					return (SlotFake) slot;
+			}
+		}
+
+		return null;
 	}
 
 	@Override
@@ -1474,5 +1540,47 @@ public abstract class AEBaseContainer extends Container
 	public void setPowerSource(final IEnergySource powerSrc)
 	{
 		this.powerSrc = powerSrc;
+	}
+
+	public void setPrimaryGui(final PrimaryGui primaryGui)
+	{
+		this.primaryGui = primaryGui;
+	}
+
+	public PrimaryGui createPrimaryGui()
+	{
+		final ContainerOpenContext context = this.getOpenContext();
+		final Object target = this.getTarget();
+		final ItemStack guiIcon = target instanceof IPrimaryGuiIconProvider
+				? ((IPrimaryGuiIconProvider) target).getPrimaryGuiIcon()
+				: AEApi.instance().definitions().parts().terminal().maybeStack(1).orNull();
+		final PrimaryGui result = new PrimaryGui(
+				GuiBridge.getGuiByContainerClass(this.getClass()),
+				guiIcon,
+				context.getTile(),
+				context.getSide());
+
+		result.setSlotIndex(this.targetSlotIndex);
+		return result;
+	}
+
+	public PrimaryGui getPrimaryGui()
+	{
+		return this.primaryGui;
+	}
+
+	public int getTargetSlotIndex()
+	{
+		return this.targetSlotIndex;
+	}
+
+	public int getSwitchAbleGuiNext()
+	{
+		return this.switchAbleGuiItemNext;
+	}
+
+	public void setSwitchAbleGuiNext(final int nextGui)
+	{
+		this.switchAbleGuiItemNext = nextGui;
 	}
 }
