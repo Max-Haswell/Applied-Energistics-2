@@ -132,7 +132,8 @@ public final class ModUtils
 		return method.getDeclaringClass() == expectedClass;
 	}
 
-	private static final class WorldUnloadHandler
+	/** Forge invokes subscribers through generated classes in a different package. */
+	public static final class WorldUnloadHandler
 	{
 		@SubscribeEvent
 		public void onWorldUnload(WorldEvent.Unload event)

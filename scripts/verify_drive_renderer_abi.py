@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check that packaged drive renderers can link to TileDrive's public API."""
+"""Check packaged drive-renderer and container-sync ABI links in AE2 release JARs."""
 
 import argparse
 import struct
@@ -8,6 +8,11 @@ from zipfile import ZipFile
 TILE_CLASS = "appeng/tile/storage/TileDrive.class"
 RENDERER_CLASS = "appeng/client/render/blocks/RenderDrive.class"
 TILE_OWNER = "appeng/tile/storage/TileDrive"
+BASE_CONTAINER_CLASS = "appeng/container/AEBaseContainer.class"
+BASE_CONTAINER_OWNER = "appeng/container/AEBaseContainer"
+DRIVE_CONTAINER_CLASS = "appeng/container/implementations/ContainerDrive.class"
+DRIVE_CONTAINER_OWNER = "appeng/container/implementations/ContainerDrive"
+SYNC_REGISTRAR_DESCRIPTOR = "()Lappeng/container/sync/SyncRegistrar;"
 REQUIRED_METHODS = {
     ("getColor", "()Lappeng/api/util/AEColor;"),
 }
@@ -74,7 +79,11 @@ def parse_class(data):
             raise ValueError(f"constant-pool entry {constant_index} is not a class")
         return utf8(entry[1])
 
-    offset += 6  # access flags, this class, superclass
+    offset += 2  # access flags
+    offset += 2  # this class
+    superclass_index = read_u2(data, offset)
+    superclass_name = class_name(superclass_index) if superclass_index else None
+    offset += 2
     interface_count = read_u2(data, offset)
     offset += 2 + interface_count * 2
 
@@ -92,7 +101,7 @@ def parse_class(data):
         access_flags = read_u2(data, offset)
         name = utf8(read_u2(data, offset + 2))
         descriptor = utf8(read_u2(data, offset + 4))
-        methods.add((name, descriptor, bool(access_flags & 0x0001)))
+        methods.add((name, descriptor, access_flags))
         attribute_count = read_u2(data, offset + 6)
         offset = skip_attributes(data, offset + 8, attribute_count)
 
@@ -106,21 +115,45 @@ def parse_class(data):
             raise ValueError("method reference has an invalid NameAndType entry")
         method_references.add((owner, utf8(name_and_type[1]), utf8(name_and_type[2])))
 
-    return methods, method_references
+    return methods, method_references, superclass_name
 
 
 def verify_jar(path):
     with ZipFile(path) as jar:
-        tile_methods, _ = parse_class(jar.read(TILE_CLASS))
-        _, renderer_references = parse_class(jar.read(RENDERER_CLASS))
+        tile_methods, _, _ = parse_class(jar.read(TILE_CLASS))
+        _, renderer_references, _ = parse_class(jar.read(RENDERER_CLASS))
+        base_container_methods, _, _ = parse_class(jar.read(BASE_CONTAINER_CLASS))
+        _, drive_container_references, drive_container_superclass = parse_class(jar.read(DRIVE_CONTAINER_CLASS))
 
     for name, descriptor in REQUIRED_METHODS:
-        if (name, descriptor, True) not in tile_methods:
+        if not any(
+            method_name == name and method_descriptor == descriptor and access_flags & 0x0001
+            for method_name, method_descriptor, access_flags in tile_methods
+        ):
             raise SystemExit(f"{path}: TileDrive does not declare public {name}{descriptor}")
         if (TILE_OWNER, name, descriptor) not in renderer_references:
             raise SystemExit(f"{path}: RenderDrive does not reference TileDrive.{name}{descriptor}")
 
-    print(f"{path}: RenderDrive calls resolve to public TileDrive methods")
+    sync_registrar = next(
+        (
+            access_flags
+            for method_name, method_descriptor, access_flags in base_container_methods
+            if method_name == "syncRegistrar" and method_descriptor == SYNC_REGISTRAR_DESCRIPTOR
+        ),
+        None,
+    )
+    if sync_registrar is None or not sync_registrar & 0x0004 or sync_registrar & 0x0008:
+        raise SystemExit(
+            f"{path}: AEBaseContainer must declare protected instance syncRegistrar{SYNC_REGISTRAR_DESCRIPTOR}"
+        )
+    if drive_container_superclass != BASE_CONTAINER_OWNER:
+        raise SystemExit(
+            f"{path}: ContainerDrive extends {drive_container_superclass}, expected {BASE_CONTAINER_OWNER}"
+        )
+    if (DRIVE_CONTAINER_OWNER, "syncRegistrar", SYNC_REGISTRAR_DESCRIPTOR) not in drive_container_references:
+        raise SystemExit(f"{path}: ContainerDrive is missing its syncRegistrar method reference")
+
+    print(f"{path}: drive renderer and ContainerDrive method references resolve to packaged AE2 classes")
 
 
 def main():
