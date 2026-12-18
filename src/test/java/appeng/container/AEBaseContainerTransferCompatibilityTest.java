@@ -2,13 +2,17 @@ package appeng.container;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.lang.reflect.Proxy;
 import java.util.List;
 
 import org.junit.Test;
 
+import appeng.api.parts.IPart;
+import appeng.api.parts.IPartHost;
 import appeng.container.slot.AppEngSlot;
 import appeng.container.slot.SlotFake;
 import net.minecraft.item.ItemStack;
+import net.minecraftforge.common.util.ForgeDirection;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -31,6 +35,29 @@ public class AEBaseContainerTransferCompatibilityTest {
         assertPublicInstance(validDestinations);
         assertEquals(SlotFake.class, validFakeDestination.getReturnType());
         assertPublicInstance(validFakeDestination);
+    }
+
+    @Test
+    public void partGuiClosesIfItsPartIsRemovedFromTheHost() {
+        final IPart installedPart = proxy(IPart.class);
+        final IPart stalePart = proxy(IPart.class);
+        final ForgeDirection side = ForgeDirection.NORTH;
+        final IPartHost host = (IPartHost) Proxy.newProxyInstance(
+                IPartHost.class.getClassLoader(),
+                new Class<?>[] { IPartHost.class },
+                (proxy, method, args) -> method.getName().equals("getPart") && args[0] == side ? installedPart : null);
+
+        assertTrue(AEBaseContainer.isPartInstalled(installedPart, host, side));
+        assertFalse(AEBaseContainer.isPartInstalled(stalePart, host, side));
+        assertFalse(AEBaseContainer.isPartInstalled(installedPart, null, side));
+        assertFalse(AEBaseContainer.isPartInstalled(installedPart, host, null));
+        assertFalse(AEBaseContainer.isPartContainerCurrent(true, true, false));
+        assertTrue(AEBaseContainer.isPartContainerCurrent(false, false, false));
+    }
+
+    private static <T> T proxy(final Class<T> type) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] { type },
+                (proxy, method, args) -> null));
     }
 
     @Test

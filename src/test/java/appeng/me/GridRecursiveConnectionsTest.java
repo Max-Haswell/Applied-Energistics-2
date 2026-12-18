@@ -49,12 +49,16 @@ public class GridRecursiveConnectionsTest
 		graph.put("root", Arrays.asList("long-1", "shortcut"));
 		graph.put("long-1", Arrays.asList("long-2"));
 		graph.put("long-2", Arrays.asList("shortcut"));
-		graph.put("shortcut", Arrays.asList("within-limit"));
-		graph.put("within-limit", Arrays.asList("beyond-limit"));
+		graph.put("shortcut", Arrays.asList("depth-2"));
+		graph.put("depth-2", Arrays.asList("depth-3"));
+		graph.put("depth-3", Arrays.asList("depth-4"));
 
-		Set<String> result = Grid.collectRecursiveConnections("root", 1, graph::get);
+		// The long route reaches and marks shortcut at depth 3 first. A DFS with a shared
+		// visited set then skips its direct depth-1 route and misses depth-3.
+		Set<String> result = Grid.collectRecursiveConnections("root", 2, graph::get);
 
-		assertTrue(result.contains("within-limit"));
-		assertFalse(result.contains("beyond-limit"));
+		assertTrue(result.contains("depth-2"));
+		assertTrue(result.contains("depth-3"));
+		assertFalse(result.contains("depth-4"));
 	}
 }

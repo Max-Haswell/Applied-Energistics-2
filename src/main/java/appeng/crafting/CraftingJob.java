@@ -237,6 +237,11 @@ public class CraftingJob implements Runnable, ICraftingJob<IAEItemStack>
 		this.finish();
 	}
 
+	static boolean hasExceededTimeBudget(final long elapsed, final TimeUnit elapsedUnit, final long budgetMillis)
+	{
+		return elapsed > elapsedUnit.convert(budgetMillis, TimeUnit.MILLISECONDS);
+	}
+
 	void handlePausing() throws InterruptedException
 	{
 		if (this.incTime > 100)
@@ -245,7 +250,10 @@ public class CraftingJob implements Runnable, ICraftingJob<IAEItemStack>
 
 			synchronized (this.monitor)
 			{
-				if (this.watch.elapsed(TimeUnit.MICROSECONDS) > this.time)
+				if (hasExceededTimeBudget(
+						this.watch.elapsed(TimeUnit.MICROSECONDS),
+						TimeUnit.MICROSECONDS,
+						this.time))
 				{
 					this.running = false;
 					this.watch.stop();
