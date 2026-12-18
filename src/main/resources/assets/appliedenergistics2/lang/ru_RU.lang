@@ -1320,3 +1320,40 @@ key.wireless_mode_switch.desc=Переключение беспроводног�
 
 # NEI
 nei.options.keys.gui.pattern_view=Просмотр шаблона
+
+# AppEng.cfg descriptions (gamerforea EventConfig)
+gamerforea.config.pilon=Список блоков, которые нельзя перемещать пространственным пилоном (имя реестра, при необходимости @метаданные).
+gamerforea.config.formationPlane=Список предметов и блоков, которые плоскости формирования запрещено размещать (имя реестра, при необходимости @метаданные).
+gamerforea.config.annihilationPlane=Список блоков, которые плоскости аннигиляции запрещено разрушать (имя реестра, при необходимости @метаданные).
+gamerforea.config.autoCraft=Список предметов, создание которых запрещено в МЭ-сети (имя реестра, при необходимости @метаданные).
+gamerforea.config.autoCraftForceCheckList=Контейнерные предметы, для которых при планировании автосоздания не требуется полная симуляция (имя реестра, при необходимости @метаданные).
+gamerforea.config.bus=Список блоков, с которыми шины не могут взаимодействовать (имя реестра, при необходимости @метаданные).
+gamerforea.config.securityBypassPermission=Имя разрешения, позволяющего обходить терминал безопасности AE2.
+gamerforea.config.securityForceAllowBuild=Всегда разрешать действие BUILD, когда активен терминал безопасности.
+gamerforea.config.busSameChunk=Требовать, чтобы шина и целевой блок находились в одном чанке.
+gamerforea.config.busSameChunkStorageOnly=Применять проверку чанка только к шинам хранения.
+gamerforea.config.busSameChunkMessage=Уведомлять ближайших игроков, если взаимодействие шины запрещено проверкой чанка.
+gamerforea.config.experimentalChunkDupeFix=Включить экспериментальное исправление дублирования при выгрузке чанков для шин.
+gamerforea.config.fastChunkDupeFix=Использовать более быстрое, но потенциально менее надёжное исправление дублирования при выгрузке чанков.
+gamerforea.config.chargedStaffDamage=Урон, наносимый Заряженным посохом.
+gamerforea.config.chargedStaffFix=Исправить источник урона Заряженного посоха.
+gamerforea.config.autoCraftFixMode=Режим исправления дублирования при автосоздании: 0 — старый, 1 — менее надёжный, 2 — экспериментальный.
+gamerforea.config.clearInvOnBreak=Очищать инвентари блоков при их разрушении, чтобы предотвратить дублирование.
+gamerforea.config.annihilationPlaneNoBreakInv=Не позволять плоскости аннигиляции разрушать блоки с инвентарями.
+gamerforea.config.guiOnePlayer=Разрешать открывать графический интерфейс только одному игроку одновременно.
+gamerforea.config.craftingUnitBlockYOnly=Требовать размещать блоки многоблочной структуры создания вертикально.
+gamerforea.config.doubleChestDupeFix=Исправить дублирование через шину хранения при работе с двойными сундуками.
+gamerforea.config.globalChunkDupeFix=Включить глобальное исправление дублирования при выгрузке чанков.
+gamerforea.config.denySplitCraftingUnitsByChunks=Запретить многоблочным структурам создания пересекать границы чанков.
+gamerforea.config.chestDriveDenyAutoInsertExtract=Запретить трубам и шинам помещать предметы в МЭ-сундуки и накопители или извлекать их оттуда.
+gamerforea.config.maxTimesToCraft=Максимальное число попыток автосоздания при одном нажатии в терминале создания.
+gamerforea.config.craftTermCooldown=Задержка между попытками автосоздания из терминала создания, в тиках.
+gamerforea.config.useHybridItemList=Использовать гибридную реализацию ItemList (может быть небезопасно).
+gamerforea.config.optimizeNetworkPostChange=Оптимизировать обновление содержимого МЭ-сети (может быть небезопасно).
+gamerforea.config.preventCopyOnWriteNetworkList=По возможности не копировать NetworkList (может быть небезопасно).
+gamerforea.config.optimizeEnergyGridCache=Оптимизировать обработку кеша энергетической сети.
+gamerforea.config.speculativeOptimizations=Включить экспериментальные оптимизации; в необычных конфигурациях работа может отличаться.
+gamerforea.config.disableRecipeFallback=Отключить резервное сопоставление рецептов в молекулярных сборщиках.
+gamerforea.config.fixNetworkListenersConcurrency=Исправить конкурентную модификацию при обновлении слушателей NetworkMonitor.
+gamerforea.config.strictReadOnlyCollection=Строго соблюдать контракт ReadOnlyCollection.
+gamerforea.config.gridProfiling=Включить профилирование МЭ-сети командой /ae2 gridperf.

@@ -6,7 +6,12 @@ import net.minecraftforge.common.config.Configuration;
 import net.minecraftforge.common.config.Property;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Properties;
 
 /**
  * AE2's local configuration for the GamerForEA fixes. Keeping this config in
@@ -21,6 +26,8 @@ public final class EventConfig
 	private static final String CATEGORY_OTHER_STRICT = CATEGORY_OTHER + Configuration.CATEGORY_SPLITTER + "strict";
 	private static final String CATEGORY_PERFORMANCE = "performance";
 	private static final String CATEGORY_DEBUG = "debug";
+	private static final String CONFIG_COMMENT_PREFIX = "gamerforea.config.";
+	private static final Properties CONFIG_COMMENTS = loadConfigComments();
 
 	public static final AEItemBlockList pilonBlackList = new AEItemBlockList();
 	public static final AEItemBlockList formationPlaneBlackList = new AEItemBlockList();
@@ -151,34 +158,56 @@ public final class EventConfig
 			config.save();
 	}
 
+	private static Properties loadConfigComments()
+	{
+		Properties comments = new Properties();
+		try (InputStream input = EventConfig.class.getResourceAsStream("/assets/appliedenergistics2/lang/ru_RU.lang"))
+		{
+			if (input != null)
+				comments.load(new InputStreamReader(input, StandardCharsets.UTF_8));
+		}
+		catch (IOException ignored)
+		{
+			// Retain the English fallback comments if the optional language resource cannot be read.
+		}
+		return comments;
+	}
+
+	private static String translatedComment(String propertyName, String fallback)
+	{
+		String translation = CONFIG_COMMENTS.getProperty(CONFIG_COMMENT_PREFIX + propertyName);
+		return translation == null || translation.trim().isEmpty() ? fallback : translation;
+	}
+
 	private static boolean readBoolean(Configuration config, String name, String category, boolean defaultValue, String oldCategory, String comment)
 	{
 		migrate(config, name, category, name, oldCategory);
-		return config.getBoolean(name, category, defaultValue, comment);
+		return config.getBoolean(name, category, defaultValue, translatedComment(name, comment));
 	}
 
 	private static int readInt(Configuration config, String name, String category, int defaultValue, int min, int max, String oldCategory, String comment)
 	{
 		migrate(config, name, category, name, oldCategory);
-		return config.getInt(name, category, defaultValue, min, max, comment);
+		return config.getInt(name, category, defaultValue, min, max, translatedComment(name, comment));
 	}
 
 	private static float readFloat(Configuration config, String name, String category, float defaultValue, float min, float max, String oldCategory, String comment)
 	{
 		migrate(config, name, category, name, oldCategory);
-		return config.getFloat(name, category, defaultValue, min, max, comment);
+		return config.getFloat(name, category, defaultValue, min, max, translatedComment(name, comment));
 	}
 
 	private static String readString(Configuration config, String name, String category, String defaultValue, String oldName, String oldCategory, String comment)
 	{
 		migrate(config, name, category, oldName.isEmpty() ? name : oldName, oldCategory);
-		return config.getString(name, category, defaultValue, comment);
+		return config.getString(name, category, defaultValue, translatedComment(name, comment));
 	}
 
 	private static void readList(Configuration config, String name, String category, AEItemBlockList list, String oldName, String oldCategory)
 	{
 		migrate(config, name, category, oldName, oldCategory);
-		String[] values = config.getStringList(name, category, list.getRaw().toArray(new String[0]), "Registry names, optionally followed by @metadata.");
+		String[] values = config.getStringList(name, category, list.getRaw().toArray(new String[0]),
+				translatedComment(name, "Registry names, optionally followed by @metadata."));
 		list.clear();
 		list.addRaw(Arrays.asList(values));
 	}

@@ -41,6 +41,9 @@ PLACE_ITEM_PART_DESCRIPTOR = (
 )
 WORLD_UNLOAD_HANDLER_CLASS = "com/gamerforea/ae/ModUtils$WorldUnloadHandler.class"
 WORLD_UNLOAD_HANDLER_DESCRIPTOR = "(Lnet/minecraftforge/event/world/WorldEvent$Unload;)V"
+APPENG_CLASS = "appeng/core/AppEng.class"
+RUSSIAN_LANG_RESOURCE = "assets/appliedenergistics2/lang/ru_RU.lang"
+STACK_TYPE_REGISTRY_OWNER = "appeng/api/storage/data/AEStackTypeRegistry"
 PRIMARY_GUI_API_REFERENCES = (
     ("appeng/container/ContainerSubGui.class", "setPrimaryGui", SET_PRIMARY_GUI_DESCRIPTOR),
     (
@@ -203,12 +206,19 @@ def verify_jar(path):
         _, item_multipart_references, _, _ = parse_class(jar.read(ITEM_MULTIPART_CLASS))
         _, item_facade_references, _, _ = parse_class(jar.read(ITEM_FACADE_CLASS))
         unload_methods, _, _, unload_class_access = parse_class(jar.read(WORLD_UNLOAD_HANDLER_CLASS))
+        _, appeng_references, _, _ = parse_class(jar.read(APPENG_CLASS))
         for required_class in (
             "appeng/container/sync/SyncManager.class",
             "appeng/container/sync/SyncEndpoint.class",
+            "appeng/api/storage/data/AEStackTypeRegistry.class",
         ):
             if required_class not in jar.namelist():
-                raise SystemExit(f"{path}: missing container sync dependency {required_class}")
+                raise SystemExit(f"{path}: missing required runtime class {required_class}")
+        if RUSSIAN_LANG_RESOURCE not in jar.namelist():
+            raise SystemExit(f"{path}: missing bundled Russian AppEng.cfg descriptions")
+
+    if (STACK_TYPE_REGISTRY_OWNER, "initNetworkIds", "()V") not in appeng_references:
+        raise SystemExit(f"{path}: AppEng does not initialize AE stack-type network IDs")
 
     for name, descriptor in REQUIRED_METHODS:
         if not any(
@@ -378,7 +388,8 @@ def verify_jar(path):
 
     print(
         f"{path}: drive renderer/configuration, GUI transfer/switch APIs, part-placement, "
-        "container-sync ABI, and world-unload access are compatible"
+        "container-sync ABI, stack-type network initialization, Russian config localization, "
+        "and world-unload access are compatible"
     )
 
 

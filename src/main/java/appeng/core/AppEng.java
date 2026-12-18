@@ -18,6 +18,7 @@
 
 package appeng.core;
 
+import appeng.api.storage.data.AEStackTypeRegistry;
 import appeng.core.crash.CrashInfo;
 import appeng.core.crash.IntegrationCrashEnhancement;
 import appeng.core.crash.ModCrashEnhancement;
@@ -210,6 +211,9 @@ public final class AppEng
 	{
 		final Stopwatch start = Stopwatch.createStarted();
 		AELog.info("Initialization ( started )");
+
+		// Stack types are registered during pre-init; assign their deterministic packet IDs before any network updates.
+		AEStackTypeRegistry.initNetworkIds();
 
 		if (this.exportConfig.isExportingItemNamesEnabled())
 		{
