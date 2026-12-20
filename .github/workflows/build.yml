@@ -33,6 +33,9 @@ jobs:
       - name: Test AppEng.cfg localization
         run: python3 scripts/test_event_config_localization.py
 
+      - name: Test Wireless Kit tooltip localization
+        run: python3 scripts/test_wireless_kit_tooltip_localization.py
+
       - name: Test Entropy Manipulator protection
         run: python3 scripts/test_entropy_manipulator_protection.py
 
@@ -78,16 +81,16 @@ jobs:
           set -euo pipefail
           if [[ "$GITHUB_EVENT_NAME" == "push" && "$GITHUB_REF_TYPE" == "branch" ]]; then
             release_tags="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[].tag_name')"
-            # Keep numbering monotonic; the version is the highest tag number, not the count of retained releases.
+            # The trailing v-number is our patch sequence across GTNH AE2 baselines.
             latest_release_number="$(printf '%s\n' "$release_tags" \
-              | grep -E '^v1108-GTNH-v[0-9]+$' \
-              | grep -oE '[0-9]+$' \
+              | grep -E '^v[0-9]+-GTNH-v[0-9]+$' \
+              | sed -E 's/^v[0-9]+-GTNH-v([0-9]+)$/\1/' \
               | sort -n \
               | tail -n 1 || true)"
-            next_release_number=$(( ${latest_release_number:-2} + 1 ))
-            release_version="rv3-beta-v1108-GTNH-v${next_release_number}"
+            next_release_number=$(( ${latest_release_number:-34} + 1 ))
+            release_version="rv3-beta-v1109-GTNH-v${next_release_number}"
           else
-            release_version="rv3-beta-v1108-GTNH-v3"
+            release_version="rv3-beta-v1109-GTNH-v35"
           fi
           echo "AE2_RELEASE_VERSION=${release_version}" >> "$GITHUB_ENV"
           echo "Building ${release_version}"
@@ -174,7 +177,7 @@ jobs:
                       raise SystemExit(f"Corrupt JAR entry {corrupt_entry} in {jar_path}")
                   entries = set(jar.namelist())
                   version_match = re.fullmatch(
-                      r"Applied\.Energistics\.2-(rv3-beta-v1108-GTNH-v[0-9]+)-(?:client|server)\.jar",
+                      r"Applied\.Energistics\.2-(rv3-beta-v1109-GTNH-v[0-9]+)-(?:client|server)\.jar",
                       jar_path.name,
                   )
                   if not version_match:
@@ -386,7 +389,7 @@ jobs:
             exit 1
           fi
 
-          if [[ ! "$client_version" =~ ^rv3-beta-v1108-GTNH-v[0-9]+$ ]]; then
+          if [[ ! "$client_version" =~ ^rv3-beta-v1109-GTNH-v[0-9]+$ ]]; then
             echo "::error::Unexpected release artifact version: $client_version"
             exit 1
           fi
@@ -395,11 +398,11 @@ jobs:
 
           release_tags="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[].tag_name')"
           previous_release_tag="$(printf '%s\n' "$release_tags" \
-            | grep -E '^v1108-GTNH-v[0-9]+$' \
+            | grep -E '^v[0-9]+-GTNH-v[0-9]+$' \
             | sort -V \
             | tail -n 1 || true)"
           if [[ -z "$previous_release_tag" ]]; then
-            echo "::error::Could not find the previous v1108-GTNH release for release notes"
+            echo "::error::Could not find the previous GTNH AE2 release for release notes"
             exit 1
           fi
 

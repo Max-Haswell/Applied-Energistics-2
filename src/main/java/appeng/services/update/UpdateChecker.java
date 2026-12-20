@@ -51,8 +51,8 @@ public final class UpdateChecker {
             "https://api.github.com/repos/Max-Haswell/Applied-Energistics-2/releases/latest";
     public static final String RELEASES_PAGE = "https://github.com/Max-Haswell/Applied-Energistics-2/releases";
     private static final Pattern INSTALLED_RELEASE_VERSION =
-            Pattern.compile("^rv3-beta-v1108-GTNH-v(\\d+)$");
-    private static final Pattern RELEASE_TAG = Pattern.compile("^v1108-GTNH-v(\\d+)$");
+            Pattern.compile("^rv3-beta-v(\\d+)-GTNH-v(\\d+)$");
+    private static final Pattern RELEASE_TAG = Pattern.compile("^v(\\d+)-GTNH-v(\\d+)$");
 
     private UpdateChecker() {}
 
@@ -87,14 +87,20 @@ public final class UpdateChecker {
     }
 
     static boolean isNewerRelease(final String installedVersion, final String latestTag) {
-        final int installedNumber = getReleaseNumber(installedVersion);
-        final int latestNumber = getReleaseNumber(latestTag);
-        return installedNumber >= 0 && latestNumber > installedNumber;
+        final int[] installedNumbers = getReleaseVersion(installedVersion);
+        final int[] latestNumbers = getReleaseVersion(latestTag);
+        if (installedNumbers == null || latestNumbers == null) {
+            return false;
+        }
+
+        // The trailing number is our global patch sequence; the upstream baseline breaks ties.
+        return latestNumbers[1] > installedNumbers[1]
+                || (latestNumbers[1] == installedNumbers[1] && latestNumbers[0] > installedNumbers[0]);
     }
 
-    private static int getReleaseNumber(final String version) {
+    private static int[] getReleaseVersion(final String version) {
         if (version == null) {
-            return -1;
+            return null;
         }
 
         Matcher matcher = INSTALLED_RELEASE_VERSION.matcher(version);
@@ -102,13 +108,13 @@ public final class UpdateChecker {
             matcher = RELEASE_TAG.matcher(version);
         }
         if (!matcher.matches()) {
-            return -1;
+            return null;
         }
 
         try {
-            return Integer.parseInt(matcher.group(1));
+            return new int[] { Integer.parseInt(matcher.group(1)), Integer.parseInt(matcher.group(2)) };
         } catch (final NumberFormatException e) {
-            return -1;
+            return null;
         }
     }
 

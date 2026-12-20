@@ -1191,7 +1191,7 @@ item.appliedenergistics2.WirelessMessages.Advanced=§eПродвинутый
 item.appliedenergistics2.WirelessMessages.AdvancedLine=§eПродвинутая линия
 item.appliedenergistics2.WirelessMessages.AdvancedActivated=%s §aактивирован
 item.appliedenergistics2.WirelessMessages.AdvancedNext=§9Следующий коннектор в очереди: %s
-item.appliedenergistics2.WirelessMessages.AdvancedHowToggle=Shift + правый клик для переключения продвинутых режимов
+item.appliedenergistics2.WirelessMessages.AdvancedHowToggle=§6%s§r + правый клик для переключения продвинутых режимов
 item.appliedenergistics2.WirelessMessages.AdvancedNoConnectors=В очереди нет коннекторов. Попробуйте перевести инструмент в режим очереди и добавить несколько
 
 item.appliedenergistics2.WirelessMessages.AdvancedQueueing=§aРежим очереди
@@ -1199,14 +1199,14 @@ item.appliedenergistics2.WirelessMessages.AdvancedQueueEmpty=§9Щёлкайте
 item.appliedenergistics2.WirelessMessages.AdvancedQueueNotEmpty=§9Текущие беспроводные коннекторы в очереди:
 item.appliedenergistics2.WirelessMessages.AdvancedQueueingLineNotEmpty=§9Переключитесь в режим привязки линии, чтобы выполнить соединение
 item.appliedenergistics2.WirelessMessages.AdvancedQueued=§aКоннектор в %s §aдобавлен в очередь
-item.appliedenergistics2.WirelessMessages.AdvancedQueueingHubQol=Ctrl + правый клик, чтобы добавить все свободные слоты концентратора в очередь
+item.appliedenergistics2.WirelessMessages.AdvancedQueueingHubQol=§6%s§r + правый клик, чтобы добавить все свободные слоты концентратора в очередь
 item.appliedenergistics2.WirelessMessages.AdvancedQueueingHub=§aСлотов концентратора добавлено в очередь: %s
 item.appliedenergistics2.WirelessMessages.AdvancedQueueingTargetHubFull=Все свободные слоты целевого концентратора уже в очереди
 
 item.appliedenergistics2.WirelessMessages.AdvancedBinding=§aРежим привязки
 item.appliedenergistics2.WirelessMessages.AdvancedBindingEmpty=§9Переключитесь в режим очереди, чтобы добавить коннекторы в очередь
 item.appliedenergistics2.WirelessMessages.AdvancedBindingNotEmpty=§9Текущие беспроводные коннекторы, ожидающие привязки:
-item.appliedenergistics2.WirelessMessages.AdvancedBindingHubQol=Ctrl + правый клик, чтобы подключиться ко всем свободным слотам концентратора
+item.appliedenergistics2.WirelessMessages.AdvancedBindingHubQol=§6%s§r + правый клик, чтобы подключиться ко всем свободным слотам концентратора
 item.appliedenergistics2.WirelessMessages.AdvancedBindingHub=В очередь добавлено слотов концентратора: %s
 
 item.appliedenergistics2.WirelessMessages.AdvancedQueueingLine=§aОчередь линии
@@ -1223,7 +1223,7 @@ item.appliedenergistics2.WirelessMessages.AdvancedLineEmpty2nd=§9Щёлкайт
 item.appliedenergistics2.WirelessMessages.Super=§eСупер
 item.appliedenergistics2.WirelessMessages.SuperBound=§aСеть в %s §aдобавлена в список
 item.appliedenergistics2.WirelessMessages.SuperBoundFailed=§cСеть уже есть в списке
-item.appliedenergistics2.WirelessMessages.SuperClear=Shift + Ctrl + правый клик для сброса текущего режима инструмента
+item.appliedenergistics2.WirelessMessages.SuperClear=§6%s§r + §6%s§r + правый клик для сброса текущего режима инструмента
 item.appliedenergistics2.WirelessMessages.SuperNetworkList=Список сетей:
 item.appliedenergistics2.WirelessMessages.SuperNetwork=Сеть %sв %s
 item.appliedenergistics2.WirelessMessages.SuperNetworkListEmpty=Список сетей пуст

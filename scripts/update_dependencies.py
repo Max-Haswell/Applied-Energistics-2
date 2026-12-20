@@ -27,8 +27,8 @@ DEPENDENCIES = (
         "owner": "GTNewHorizons",
         "repository": "Applied-Energistics-2-Unofficial",
         "tag_prefix": "rv3-beta-",
-        # Keep the selected upstream release explicit while validating the legacy source overlays.
-        "max_tag_number": 1108,
+        # Keep the selected upstream release explicit while validating the source overlays.
+        "max_tag_number": 1109,
         "artifact_asset": re.compile(r"^appliedenergistics2-(?:1\.7\.10-)?rv3-beta-\d+-GTNH-dev\.jar$"),
         "source_asset": re.compile(r"^appliedenergistics2-(?:1\.7\.10-)?rv3-beta-\d+-GTNH-sources\.jar$"),
         "additional_required_assets": {

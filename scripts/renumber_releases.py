@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Renumber the published AE2 releases v10-v26 to v1-v17.
+"""Renumber the historical v1108-GTNH releases v10-v26 to v1-v17.
 
 This is a one-time, resumable GitHub migration. It preserves each release's
 code and commit, updates JAR manifest versions and asset names, and removes
