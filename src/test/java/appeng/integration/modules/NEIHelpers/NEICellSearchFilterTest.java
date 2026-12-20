@@ -6,28 +6,25 @@ import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import org.junit.Test;
 
+import codechicken.nei.SearchTokenParser;
+
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
 
 public class NEICellSearchFilterTest {
 
     @Test
-    public void matchesOrdinaryItemDisplayNames() {
-        ItemStack stack = new ItemStack(new Item());
-        stack.setStackDisplayName("Test Item Name");
+    public void onlyParticipatesInExplicitCellSearches() {
+        NEICellSearchFilter provider = new NEICellSearchFilter();
 
-        NEICellSearchFilter.Filter filter = new NEICellSearchFilter.Filter(
-                Pattern.compile("test item", Pattern.CASE_INSENSITIVE));
-
-        assertTrue(filter.matches(stack));
+        assertEquals(';', provider.getPrefix());
+        assertEquals(SearchTokenParser.SearchMode.PREFIX, provider.getSearchMode());
     }
 
     @Test
-    public void doesNotMatchAnUnrelatedOrdinaryItemName() {
+    public void cellContentFilterDoesNotMatchAnOrdinaryItem() {
         ItemStack stack = new ItemStack(new Item());
-        stack.setStackDisplayName("Test Item Name");
-
-        NEICellSearchFilter.Filter filter = new NEICellSearchFilter.Filter(Pattern.compile("unrelated"));
+        NEICellSearchFilter.Filter filter = new NEICellSearchFilter.Filter(Pattern.compile("item"));
 
         assertFalse(filter.matches(stack));
     }

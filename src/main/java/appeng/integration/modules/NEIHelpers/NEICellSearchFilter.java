@@ -2,7 +2,6 @@ package appeng.integration.modules.NEIHelpers;
 
 import java.util.regex.Pattern;
 
-import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumChatFormatting;
 
@@ -20,9 +19,11 @@ import codechicken.nei.SearchTokenParser;
 import codechicken.nei.api.ItemFilter;
 
 /**
- * Adds searches for items stored inside AE2 cells while preserving ordinary NEI item-name searches.
+ * Adds an opt-in NEI search for items stored inside AE2 cells, without affecting ordinary NEI searches.
  */
 public class NEICellSearchFilter implements SearchTokenParser.ISearchParserProvider {
+
+    private static final char PREFIX = ';';
 
     @Override
     public ItemFilter getFilter(String searchText) {
@@ -32,17 +33,18 @@ public class NEICellSearchFilter implements SearchTokenParser.ISearchParserProvi
 
     @Override
     public char getPrefix() {
-        return 0;
+        return PREFIX;
     }
 
     @Override
     public EnumChatFormatting getHighlightedColor() {
-        return null;
+        return EnumChatFormatting.AQUA;
     }
 
     @Override
     public SearchTokenParser.SearchMode getSearchMode() {
-        return SearchTokenParser.SearchMode.ALWAYS;
+        // Keep this filter out of plain queries, which should use NEI's standard item-name providers only.
+        return SearchTokenParser.SearchMode.PREFIX;
     }
 
     public static class Filter implements ItemFilter {
@@ -57,11 +59,6 @@ public class NEICellSearchFilter implements SearchTokenParser.ISearchParserProvi
         public boolean matches(ItemStack itemStack) {
             if (itemStack == null || itemStack.getItem() == null) {
                 return false;
-            }
-
-            // This is an ALWAYS provider, so preserve ordinary name matching within AE2's own filter.
-            if (matchesItemName(itemStack)) {
-                return true;
             }
 
             if (itemStack.getItem() instanceof IStorageCell) {
@@ -91,13 +88,6 @@ public class NEICellSearchFilter implements SearchTokenParser.ISearchParserProvi
             }
 
             return false;
-        }
-
-        private boolean matchesItemName(ItemStack itemStack) {
-            Item item = itemStack.getItem();
-            return matchesText(itemStack.getDisplayName())
-                    || matchesText(item.getItemStackDisplayName(itemStack))
-                    || matchesText(item.getUnlocalizedName(itemStack));
         }
 
         private boolean matchesText(String text) {
