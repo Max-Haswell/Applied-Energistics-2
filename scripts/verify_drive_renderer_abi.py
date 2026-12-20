@@ -42,6 +42,10 @@ PLACE_ITEM_PART_DESCRIPTOR = (
 WORLD_UNLOAD_HANDLER_CLASS = "com/gamerforea/ae/ModUtils$WorldUnloadHandler.class"
 WORLD_UNLOAD_HANDLER_DESCRIPTOR = "(Lnet/minecraftforge/event/world/WorldEvent$Unload;)V"
 APPENG_CLASS = "appeng/core/AppEng.class"
+API_STORAGE_CLASS = "appeng/core/api/ApiStorage.class"
+ITEM_LIST_CLASS = "appeng/util/item/ItemList.class"
+ITEM_LIST_OWNER = "appeng/util/item/ItemList"
+ITEM_LIST_CONSTRUCTORS = ("()V", "(Z)V")
 RUSSIAN_LANG_RESOURCE = "assets/appliedenergistics2/lang/ru_RU.lang"
 STACK_TYPE_REGISTRY_OWNER = "appeng/api/storage/data/AEStackTypeRegistry"
 PRIMARY_GUI_API_REFERENCES = (
@@ -207,15 +211,29 @@ def verify_jar(path):
         _, item_facade_references, _, _ = parse_class(jar.read(ITEM_FACADE_CLASS))
         unload_methods, _, _, unload_class_access = parse_class(jar.read(WORLD_UNLOAD_HANDLER_CLASS))
         _, appeng_references, _, _ = parse_class(jar.read(APPENG_CLASS))
+        item_list_methods, _, _, _ = parse_class(jar.read(ITEM_LIST_CLASS))
+        _, api_storage_references, _, _ = parse_class(jar.read(API_STORAGE_CLASS))
         for required_class in (
             "appeng/container/sync/SyncManager.class",
             "appeng/container/sync/SyncEndpoint.class",
             "appeng/api/storage/data/AEStackTypeRegistry.class",
+            "appeng/integration/modules/NEIHelpers/NEICellSearchFilter.class",
         ):
             if required_class not in jar.namelist():
                 raise SystemExit(f"{path}: missing required runtime class {required_class}")
         if RUSSIAN_LANG_RESOURCE not in jar.namelist():
             raise SystemExit(f"{path}: missing bundled Russian AppEng.cfg descriptions")
+
+    for constructor_descriptor in ITEM_LIST_CONSTRUCTORS:
+        if not any(
+            method_name == "<init>"
+            and method_descriptor == constructor_descriptor
+            and access_flags & 0x0001
+            for method_name, method_descriptor, access_flags in item_list_methods
+        ):
+            raise SystemExit(f"{path}: ItemList is missing public constructor {constructor_descriptor}")
+        if (ITEM_LIST_OWNER, "<init>", constructor_descriptor) not in api_storage_references:
+            raise SystemExit(f"{path}: ApiStorage is missing its ItemList.<init>{constructor_descriptor} reference")
 
     if (STACK_TYPE_REGISTRY_OWNER, "initNetworkIds", "()V") not in appeng_references:
         raise SystemExit(f"{path}: AppEng does not initialize AE stack-type network IDs")
@@ -388,8 +406,8 @@ def verify_jar(path):
 
     print(
         f"{path}: drive renderer/configuration, GUI transfer/switch APIs, part-placement, "
-        "container-sync ABI, stack-type network initialization, Russian config localization, "
-        "and world-unload access are compatible"
+        "container-sync ABI, ItemList constructor ABI, NEI cell-search provider, "
+        "stack-type network initialization, Russian config localization, and world-unload access are compatible"
     )
 
 

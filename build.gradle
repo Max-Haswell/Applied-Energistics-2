@@ -105,10 +105,7 @@ jar {
 	}
 
 	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
-	from(zipTree(gtnhAe2RuntimeJar)) {
-		// The compiled source-set version must replace the bundled ALWAYS-provider so it cannot affect plain NEI searches.
-		exclude 'appeng/integration/modules/NEIHelpers/NEICellSearchFilter*.class'
-	}
+	from zipTree(gtnhAe2RuntimeJar)
 	// Do not ship the bundled upstream automatic update checker.
 	exclude 'appeng/services/VersionChecker.class'
 	exclude 'appeng/services/version/**'
@@ -119,10 +116,7 @@ task serverJar(type: Jar) {
 	archiveName = "Applied.Energistics.2-${ae2ReleaseVersion}-server.jar"
 	from sourceSets.main.output
 	from sourceSets.server.output
-	from(zipTree(gtnhAe2RuntimeJar)) {
-		// Use the compiled source-set override of AE2's NEI provider here as well.
-		exclude 'appeng/integration/modules/NEIHelpers/NEICellSearchFilter*.class'
-	}
+	from zipTree(gtnhAe2RuntimeJar)
 	manifest {
 		attributes 'FMLCorePlugin': 'appeng.transformer.AppEngCore'
 		attributes 'FMLCorePluginContainsFMLMod': 'true'

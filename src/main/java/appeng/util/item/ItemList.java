@@ -33,6 +33,19 @@ import java.util.concurrent.ConcurrentSkipListMap;
 
 public final class ItemList implements IItemList<IAEItemStack>
 {
+	public ItemList()
+	{
+		this(false);
+	}
+
+	/**
+	 * Preserves the constructor used by the bundled ApiStorage implementation.
+	 * This implementation keeps its records in a sorted map for both modes.
+	 */
+	public ItemList(final boolean sorted)
+	{
+	}
+
 	private final NavigableMap<IAEItemStack, IAEItemStack> records = new ConcurrentSkipListMap<>();
 
 	// TODO gamerforEA code start
@@ -201,6 +214,18 @@ public final class ItemList implements IItemList<IAEItemStack>
 	public int size()
 	{
 		return this.records.size();
+	}
+
+	@Override
+	public boolean isSorted()
+	{
+		return true;
+	}
+
+	@Override
+	public ItemList toSorted()
+	{
+		return this;
 	}
 
 	@Override
