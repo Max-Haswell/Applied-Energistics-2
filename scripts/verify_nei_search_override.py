@@ -1,36 +1,31 @@
 #!/usr/bin/env python3
-"""Verify release JARs isolate AE2's cell-search provider from plain NEI searches."""
+"""Verify release JARs disable AE2's legacy global NEI search provider."""
 
 import argparse
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
 PROVIDER_CLASS = "appeng/integration/modules/NEIHelpers/NEICellSearchFilter.class"
-FILTER_CLASS = "appeng/integration/modules/NEIHelpers/NEICellSearchFilter$Filter.class"
+LEGACY_FILTER_CLASS = "appeng/integration/modules/NEIHelpers/NEICellSearchFilter$Filter.class"
 
 
 def verify_jar(jar_path):
     try:
         with ZipFile(jar_path) as jar:
             entries = set(jar.namelist())
-            missing = {PROVIDER_CLASS, FILTER_CLASS} - entries
-            if missing:
-                raise SystemExit(f"Missing AE2 NEI search override classes in {jar_path}: {sorted(missing)}")
-
+            if PROVIDER_CLASS not in entries:
+                raise SystemExit(f"Missing AE2 NEI provider override in {jar_path}")
             provider_class = jar.read(PROVIDER_CLASS)
-            filter_class = jar.read(FILTER_CLASS)
+            if LEGACY_FILTER_CLASS in entries:
+                raise SystemExit(f"Legacy AE2 NEI cell filter remains in {jar_path}")
     except BadZipFile as error:
         raise SystemExit(f"Invalid JAR {jar_path}: {error}") from error
 
-    # The bundled version is ALWAYS, which contaminates ordinary NEI name queries.
-    if b"PREFIX" not in provider_class or b"ALWAYS" in provider_class:
-        raise SystemExit(f"The NEI provider in {jar_path} is not isolated behind an explicit prefix")
+    # The bundled implementation was ALWAYS and filtered every plain NEI query.
+    if b"NEVER" not in provider_class or b"ALWAYS" in provider_class or b"PREFIX" in provider_class:
+        raise SystemExit(f"AE2's global NEI provider is not disabled in {jar_path}")
 
-    # Keep the replacement independent of NEI's internal PatternItemFilter implementation.
-    if b"ItemList$PatternItemFilter" in provider_class + filter_class:
-        raise SystemExit(f"The NEI search override in {jar_path} depends on NEI's internal PatternItemFilter")
-
-    print(f"Verified isolated AE2 NEI search provider in {Path(jar_path).name}")
+    print(f"Verified disabled AE2 global NEI provider in {Path(jar_path).name}")
 
 
 def main():
