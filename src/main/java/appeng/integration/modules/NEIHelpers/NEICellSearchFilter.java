@@ -61,29 +61,32 @@ public class NEICellSearchFilter implements SearchTokenParser.ISearchParserProvi
                 return false;
             }
 
-            // This provider runs for plain NEI queries too, so preserve NEI's standard name/alias matching.
+            // This provider also runs for plain NEI queries, so retain NEI's normal name/alias matching.
             if (this.itemNameFilter.matches(itemStack)) {
                 return true;
             }
 
-            if (itemStack.getItem() instanceof IStorageCell storageCell) {
+            if (itemStack.getItem() instanceof IStorageCell) {
+                IStorageCell storageCell = (IStorageCell) itemStack.getItem();
                 IAEStackType<?> type = storageCell.getStackType();
-                final IMEInventoryHandler<?> inventory = AEApi.instance().registries().cell()
+                IMEInventoryHandler<?> inventory = AEApi.instance().registries().cell()
                         .getCellInventory(itemStack, null, type);
-                if (inventory instanceof final CellInventoryHandler handler) {
-                    final ICellInventory cellInventory = handler.getCellInv();
+                if (inventory instanceof CellInventoryHandler) {
+                    CellInventoryHandler handler = (CellInventoryHandler) inventory;
+                    ICellInventory cellInventory = handler.getCellInv();
                     if (cellInventory != null) {
-                        final IItemList<IAEStack<?>> out = AEApi.instance().storage().createAEStackList();
+                        IItemList<IAEStack<?>> out = AEApi.instance().storage().createAEStackList();
                         // Partitions
-                        for (Object item : handler.getPartitionList().getItems())
+                        for (Object item : handler.getPartitionList().getItems()) {
                             out.add((IAEStack<?>) item);
+                        }
                         // Stacks in the cell
                         cellInventory.getAvailableItems(out, IterationCounter.fetchNewId());
 
                         for (IAEStack<?> item : out) {
-                            boolean result = this.pattern.matcher(item.getDisplayName().toLowerCase())
-                                    .find();
-                            if (result) return true;
+                            if (this.pattern.matcher(item.getDisplayName()).find()) {
+                                return true;
+                            }
                         }
                     }
                 }
