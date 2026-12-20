@@ -192,21 +192,19 @@ jobs:
                           f"Incorrect Implementation-Version in {jar_path}: "
                           f"expected {version_match.group(1)}, got {implementation_version}"
                       )
-                  if "appeng/services/update/UpdateChecker.class" not in entries:
-                      raise SystemExit(f"Missing new AE2 update checker in {jar_path}")
-                  if jar_path.name.endswith("-client.jar") and (
-                      "appeng/services/update/ClientUpdateNotifier.class" not in entries
-                  ):
-                      raise SystemExit(f"Missing client update notifications in {jar_path}")
-                  legacy_update_checker = [
+                  automatic_update_checker = [
                       name for name in entries
-                      if name == "appeng/services/VersionChecker.class"
+                      if name in {
+                          "appeng/services/update/UpdateChecker.class",
+                          "appeng/services/update/ClientUpdateNotifier.class",
+                          "appeng/services/VersionChecker.class",
+                      }
                       or name.startswith("appeng/services/version/")
                   ]
-                  if legacy_update_checker:
+                  if automatic_update_checker:
                       raise SystemExit(
-                          f"Obsolete AE2 update-checker classes remain in {jar_path}: "
-                          f"{sorted(legacy_update_checker)[:5]}"
+                          f"Automatic update-checker classes remain in {jar_path}: "
+                          f"{sorted(automatic_update_checker)[:5]}"
                       )
                   recipe_resource = "assets/appliedenergistics2/recipes/materials/cards.recipe"
                   if recipe_resource not in entries:
